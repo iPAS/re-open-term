@@ -39,7 +39,7 @@ cp -n examples/default ~/.re-open-term/default
 
 ### Tab completion
 
-It completes options, session names and item titles.
+It completes options, session names, item titles and directories.
 For Bash, add this line to `~/.bashrc`:
 
 ```bash

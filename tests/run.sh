@@ -353,6 +353,22 @@ run --complete 1 --disable '' -s work
 expect_equal 'complete: items to disable' "$output" $'Home\nMy: dir'
 run --complete 1 --completion ''
 expect_equal 'complete: shells' "$output" $'bash\nzsh'
+run --complete 0 ''
+expect 'complete: --config-path' 0 '--config-path'
+run --complete 3 --config-path "$other" -s ''
+expect_equal 'complete: sessions in --config-path' "$output" $'elsewhere\nwork'
+run --complete 1 --disable '' -s work --config-path "$other"
+expect_equal 'complete: items in a later --config-path' "$output" \
+  $'Elsewhere\nMy: dir'
+mkdir -p "$HOME/more"
+cp "$other/elsewhere" "$HOME/more/tilde"
+# shellcheck disable=SC2088 # as typed, not expanded
+for directory in '~/more' '$HOME/more/'; do
+  run --complete 3 --config-path "$directory" -s ''
+  expect_equal "complete: sessions in $directory" "$output" tilde
+done
+run --complete 2 --config-path "$other" ''
+expect 'complete: options after --config-path' 0 '--session'
 run --completion fish
 expect 'unsupported shell' 1 'unsupported shell: fish'
 
@@ -366,6 +382,19 @@ output="$(
   printf '%s\n' "${COMPREPLY[@]}"
 )"
 expect_equal 'bash completion escapes titles' "$output" 'My\:\ dir'
+
+output="$(
+  # shellcheck disable=SC1090
+  source <("$script" --completion bash)
+  # shellcheck disable=SC2088 # as typed, not expanded
+  COMP_WORDS=(re-open-term.sh --config-path '~/mo')
+  # shellcheck disable=SC2034
+  COMP_CWORD=2
+  _re_open_term
+  printf '%s\n' "${COMPREPLY[@]}"
+)"
+# shellcheck disable=SC2088
+expect_equal 'bash completes directories' "$output" '~/more'
 
 if command -v zsh >/dev/null; then
   output="$(zsh -f -c '
