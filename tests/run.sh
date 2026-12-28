@@ -208,6 +208,181 @@ expect_equal '--create does not create the directory' \
 run --config-path "$work/no dir" --create a
 expect 'the suggested directory is quoted' 1 "mkdir -p $work/no\\ dir"
 
+# --- Add
+# Usage: values SESSION; print the arrays of the session file as Bash sees them
+values() (
+  # shellcheck source=/dev/null
+  source "$sessions/$1"
+  printf '<%s>' "${titles[@]}" -- "${destinations[@]}" -- "${commands[@]}"
+)
+
+run --create added
+run --add 'First,~/a dir,echo a, b' -s added
+expect '--add to an empty session' 0 'Item 1 (First) is added.'
+expect_equal '--add stores ~ as HOME' \
+  "$(grep -c '^  "${HOME}/a dir"$' "$sessions/added")" 1
+run --add 'Second,/tmp' -s added
+expect '--add without a command' 0 'Item 2 (Second) is added.'
+expect_equal 'the added values' "$(values added)" \
+  "<First><Second><--><$HOME/a dir></tmp><--><echo a, b><>"
+expect_equal '--add keeps a backup' \
+  "$(grep -c Second "$sessions/.added.bak")" 0
+
+mkdir -p "$HOME/it's \$5"
+# shellcheck disable=SC1003 # a backslash at the end is intended
+tricky=("it's" 'say "hi" $x \' "it's \"\$x\"" '`id`' '# not a comment' '~')
+for title in "${tricky[@]}"; do
+  run --create tricky
+  run --add "$title,~/it's \$5,: '\$x' \"a\"" -s tricky
+  expect "--add: $title" 0 "Item 1 ($title) is added."
+  expect_equal "--add stores exactly: $title" "$(values tricky)" \
+    "<$title><--><$HOME/it's \$5><--><: '\$x' \"a\">"
+  before="$(<"$sessions/tricky")"
+  run --disable "$title" -s tricky
+  run --items -s tricky
+  expect "the added item can be disabled: $title" 0 "[off]  $title"
+  run --enable 1 -s tricky
+  expect_equal "and enabled: $title" "$(<"$sessions/tricky")" "$before"
+  rm -- "$sessions/tricky"
+done
+for directory in '$HOME' '${HOME}/a dir' '~' .; do
+  run --add "Home,$directory" -s added
+  expect "--add with $directory" 0 'is added'
+done
+expect '--add warns about a used title' 0 'Warning: item 3 has the same title'
+
+before="$(<"$sessions/added")"
+for value in 'X,/nonexistent' "X,$script" 'X,/tmp,if' "X,/tmp,: '" 'X,' ',/tmp' 'X' \
+  $'X\nY,/tmp' 'X,$OTHER/x'; do
+  run --add "$value" -s added
+  expect "--add refuses: $value" 1 'Error: '
+done
+expect_equal 'a refused item changes nothing' "$(<"$sessions/added")" "$before"
+run --add
+expect '--add without a value' 1 '--add needs TITLE'
+run --add -s added
+expect '--add followed by -s' 1 '--add needs TITLE'
+run --add 'X,/tmp' -s nowhere
+expect '--add to a missing session' 1 "session 'nowhere' does not exist"
+
+# titles=() on one line, and no commands
+printf 'titles=()\ndestinations=( ) # none\n' >"$sessions/added"
+run --add 'A,/tmp' -s added
+expect_equal '--add to one-line arrays' "$(<"$sessions/added")" \
+  $'titles=(\n  \'A\'\n)\ndestinations=(\n  \'/tmp\'\n) # none'
+run --add 'B,/' -s added
+run --disable A -s added
+run --add 'C,/,ls' -s added
+expect '--add defines commands' 0 'Item 3 (C) is added.'
+expect_equal 'commands match the items' "$(values added)" \
+  '<B><C><--></></><--><><ls>'
+run --items -s added
+expect 'the disabled item stays disabled' 0 '  1  [off]  A'
+printf 'titles=(\n\t"A"\n)\ndestinations=(\n\t"/"\n)' >"$sessions/added"
+run --add 'B,/,ls' -s added
+expect_equal '--add without a final newline, with tabs' \
+  "$(<"$sessions/added")" \
+  $'titles=(\n\t"A"\n\t\'B\'\n)\ndestinations=(\n\t"/"\n\t\'/\'\n)\n\ncommands=(\n\t\'\'\n\t\'ls\'\n)'
+: >"$sessions/added"
+run --add 'A,/' -s added
+expect '--add without arrays' 1 'titles and destinations are not defined'
+rm -- "$sessions/added"
+
+# --- Delete
+sample gone
+before="$(<"$sessions/gone")"
+run --delete 'My: dir' -s gone
+expect '--delete by title' 0 \
+  "Item 2 (My: dir) is deleted. The previous version is in $sessions/.gone.bak"
+expect_equal 'only the rows of the item are removed' "$(<"$sessions/gone")" \
+  "$(grep -v -e 'My: dir' -e 'a dir' -e 'echo' <<<"$before")"
+expect_equal '--delete keeps a backup' "$(<"$sessions/.gone.bak")" "$before"
+run --delete 2 -s gone
+expect '--delete a disabled item, renumbered' 0 'Item 2 (Off) is deleted.'
+run --delete 1 -s gone
+expect '--delete the last item' 0 'Item 1 (Home) is deleted.'
+run --check -s gone
+expect 'the file without items is valid' 0 'Items: 0 (0 enabled), errors: 0'
+run --add 'New,/' -s gone
+expect '--add after deleting all items' 0 'Item 1 (New) is added.'
+
+run --add 'New,/tmp' -s gone
+before="$(<"$sessions/gone")"
+run --delete New -s gone
+expect '--delete an ambiguous title' 1 "several items are titled 'New'"
+run --delete 3 -s gone
+expect '--delete an unknown number' 1 'no item number 3'
+run --delete 0 -s gone
+expect '--delete item 0' 1 'no item number 0'
+run --delete Nothing -s gone
+expect '--delete an unknown title' 1 "no item titled 'Nothing'"
+run --delete -s gone
+expect '--delete without an item' 1 '--delete needs an item'
+run --delete 1 --disable 1 -s gone
+expect '--delete with --disable' 1 'only one of'
+expect_equal 'a refused --delete changes nothing' "$(<"$sessions/gone")" "$before"
+run --delete 1 -s nowhere
+expect '--delete from a missing session' 1 "session 'nowhere' does not exist"
+
+printf 'titles=(\n  "A"\n#  "B"\n)\ndestinations=(\n  "/"\n#  "/tmp"\n)\n' \
+  >"$sessions/gone"
+run --delete A -s gone
+expect_equal '--delete without commands' "$(<"$sessions/gone")" \
+  $'titles=(\n#  "B"\n)\ndestinations=(\n#  "/tmp"\n)'
+rm -- "$sessions/gone"
+
+# --- Destroy
+sample doomed
+before="$(<"$sessions/doomed")"
+run --destroy doomed
+expect '--destroy' 0 \
+  "Session 'doomed' is removed. The previous version is in $sessions/.doomed.bak"
+expect_equal 'the session file is gone' \
+  "$([[ -e "$sessions/doomed" ]] && echo yes)" ''
+expect_equal '--destroy keeps a backup' "$(<"$sessions/.doomed.bak")" "$before"
+expect_equal 'other sessions are kept' "$("$script" --list)" work
+run --destroy doomed
+expect '--destroy a missing session' 1 "session 'doomed' does not exist"
+run --create doomed
+expect 'a destroyed session can be created again' 0 'Created:'
+
+# default -> alias -> doomed, and direct -> doomed
+ln -s doomed "$sessions/alias"
+ln -s alias "$sessions/default"
+ln -s doomed "$sessions/direct"
+before="$(<"$sessions/doomed")"
+run --destroy alias
+expect 'destroying a link breaks the links to it' 0 \
+  "Warning: session 'default' was a link to it"
+expect_equal 'links to the other file still work' \
+  "$(grep -c direct <<<"$output")" 0
+expect_equal 'the file behind the link is kept' \
+  "$(<"$sessions/doomed")" "$before"
+expect_equal 'the backup of a link is a file' \
+  "$([[ -L "$sessions/.alias.bak" ]] && echo link)" ''
+run --destroy doomed
+expect '--destroy warns about links' 0 \
+  "Warning: session 'direct' was a link to it"
+rm -- "$sessions/default" "$sessions/direct"
+
+run --destroy
+expect '--destroy without a session' 1 '--destroy needs a session name'
+run --destroy -s work
+expect '--destroy followed by -s' 1 '--destroy needs a session name'
+run --destroy ''
+expect '--destroy with an empty name' 1 'invalid session name'
+run --destroy ../.re-open-term/work
+expect '--destroy with a path' 1 'invalid session name'
+run --destroy .work.bak
+expect '--destroy a backup' 1 'invalid session name'
+run --destroy work -s other
+expect '--destroy with another session' 1 'multiple session names'
+run --destroy work --byobu
+expect '--destroy with --byobu' 1 'cannot be combined'
+run --destroy work --create work
+expect '--destroy with --create' 1 'only one of'
+expect_equal 'a refused --destroy removes nothing' "$("$script" --list)" work
+
 # --- Check
 run --check -s work
 expect '--check: disabled problem is a warning' 0 'errors: 0, warnings: 1'
@@ -326,6 +501,17 @@ expect 'relative --config-path' 0 'Elsewhere'
 run --config-path "$other" --create made
 expect '--config-path --create' 0 "Created: $other/made"
 rm -- "$other/made"
+run --config-path "$other" --create made
+run --config-path "$other" --add 'A,/' -s made
+expect '--config-path --add' 0 'Item 1 (A) is added.'
+run --config-path "$other" --delete A -s made
+expect '--config-path --delete' 0 "previous version is in $other/.made.bak"
+sample made
+run --config-path "$other" --destroy made
+expect '--config-path --destroy' 0 "previous version is in $other/.made.bak"
+expect_equal 'the same name in the default directory is kept' \
+  "$([[ -f "$sessions/made" && ! -e "$other/made" ]] && echo yes)" yes
+rm -- "$sessions/made"
 run --config-path "$other" --disable 1 -s work
 expect '--config-path --disable' 0 'Item 1 (Elsewhere) is now disabled.'
 expect_equal 'the backup is next to the session file' \
@@ -378,7 +564,8 @@ run --complete 0 ''
 expect 'complete: options' 0 '--kill-byobu'
 expect_equal 'complete: no session names without an option' \
   "$(grep -x work <<<"$output")" ''
-for option in --byobu --kill-byobu --check --items '--enable Off'; do
+for option in --byobu --kill-byobu --check --items '--enable Off' '--add A,/' \
+  '--delete Off'; do
   # shellcheck disable=SC2086 # split into option and item
   set -- $option
   run --complete "$#" "$@" ''
@@ -421,6 +608,18 @@ run --complete 2 --config-path "$other" ''
 expect 'complete: options after --config-path' 0 '--session'
 run --complete 0 ''
 expect 'complete: --create' 0 '--create'
+expect 'complete: --add' 0 '--add'
+expect 'complete: --delete' 0 '--delete'
+run --complete 1 --delete '' -s work
+expect_equal 'complete: items to delete' "$output" $'Home\nMy: dir\nOff'
+run --complete 3 --delete Off -s ''
+expect 'complete: sessions after --delete' 0 $'\nwork'
+run --complete 1 --add ''
+expect_equal 'complete: nothing for a new item' "$output" ''
+run --complete 0 ''
+expect 'complete: --destroy' 0 '--destroy'
+run --complete 1 --destroy ''
+expect 'complete: sessions to destroy' 0 $'\nwork'
 run --complete 1 --create ''
 expect_equal 'complete: nothing for a new name' "$output" ''
 run --completion fish
@@ -486,6 +685,10 @@ if command -v tmux >/dev/null; then
   run --config-path "$other" --byobu -s elsewhere
   expect_equal '--config-path --byobu' \
     "$(tmux list-windows -t '=elsewhere' -F '#W')" $'Elsewhere\nMy: dir'
+  run --config-path "$other" --destroy elsewhere
+  expect_equal '--destroy does not kill the Byobu session' \
+    "$(tmux has-session -t '=elsewhere' && echo running)" running
+  cp "$other/.elsewhere.bak" "$other/elsewhere"
   run --kill-byobu -s elsewhere
 
   run --kill-byobu
