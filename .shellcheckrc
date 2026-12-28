@@ -1,0 +1,4 @@
+# Text such as '${HOME}' is matched literally in session files
+disable=SC2016
+# titles and destinations are assigned by the sourced session file
+disable=SC2154
