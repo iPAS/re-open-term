@@ -458,6 +458,7 @@ print_candidates() {
     if [[ -n "$pending" ]]; then
       # This word is the value of the previous option
       (( index == current )) && break
+      [[ "$pending" == session ]] && session="$word"
       pending=''
     elif (( index == current )); then
       continue
@@ -466,6 +467,9 @@ print_candidates() {
         --enable | --disable | --completion)
           action="${word#--}"
           pending="$action"
+          ;;
+        -s | --session)
+          pending=session
           ;;
         -h | --*)
           action="${word#--}"
@@ -482,6 +486,17 @@ print_candidates() {
       printf '%s\n' bash zsh
       return
       ;;
+    session)
+      # --kill-byobu may also be typed after the session
+      for word in "${words[@]}"; do
+        if [[ "$word" == --kill-byobu ]]; then
+          print_byobu_session_names
+          return
+        fi
+      done
+      print_session_names
+      return
+      ;;
     enable | disable)
       # The session may also be typed after the item
       for word in "${words[@]:current + 1}"; do
@@ -496,7 +511,7 @@ print_candidates() {
   if [[ -z "$action" && -n "$session" ]]; then
     printf '%s\n' --byobu --kill-byobu --check --items --enable --disable
   elif [[ -z "$action" ]]; then
-    printf '%s\n' --byobu --kill-byobu --list --check --items --enable \
+    printf '%s\n' --session --byobu --kill-byobu --list --check --items --enable \
       --disable --completion --help
   fi
 

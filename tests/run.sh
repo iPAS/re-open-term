@@ -254,6 +254,18 @@ sample work
 run --complete 0 ''
 expect 'complete: options' 0 '--kill-byobu'
 expect 'complete: sessions' 0 $'\nwork'
+expect 'complete: --session' 0 '--session'
+for option in -s --session; do
+  run --complete 1 "$option" ''
+  expect_equal "complete: sessions after $option" "$output" \
+    $'code\ncommand\ndefault\nnew\nsyntax\nuneven\nwork'
+done
+run --complete 2 -s work ''
+expect 'complete: options after the session' 0 '--byobu'
+run --complete 3 -s work --enable ''
+expect_equal 'complete: items after the session' "$output" Off
+run --complete 1 --enable '' -s work
+expect_equal 'complete: items before the session' "$output" Off
 run --complete 1 --enable '' work
 expect_equal 'complete: items to enable' "$output" Off
 run --complete 1 --disable '' work
@@ -302,6 +314,8 @@ if command -v tmux >/dev/null; then
   expect 'attach to a running session' 0 'already exists. Attaching'
   run --complete 1 --kill-byobu ''
   expect_equal 'complete: running sessions' "$output" work
+  run --complete 2 --kill-byobu -s ''
+  expect_equal 'complete: running sessions after -s' "$output" work
 
   run --kill-byobu
   expect '--kill-byobu outside Byobu' 1 'needs a session name'
