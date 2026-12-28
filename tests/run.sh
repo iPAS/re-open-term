@@ -708,6 +708,15 @@ if command -v tmux >/dev/null; then
   inside work --delete Here
   expect 'inside: --delete' 0 'Item 4 (Here) is deleted.'
   expect_equal 'inside: default is unchanged' "$(<"$sessions/default")" "$before"
+  inside work --complete 1 --disable ''
+  expect_equal 'inside: complete the items of the current session' \
+    "$output" $'Home\nMy: dir'
+  inside work --complete 1 --disable '' -s default
+  expect_equal 'inside: complete the items of --session' \
+    "$output" $'Default\nMy: dir'
+  run --complete 1 --disable ''
+  expect 'outside: complete the items of default' 0 'Default'
+  expect 'outside: complete the items of other sessions' 0 'Home'
   inside work --byobu
   expect 'inside: --byobu' 0 "Byobu session 'work' already exists"
   inside work --items -s default

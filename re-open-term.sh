@@ -616,12 +616,18 @@ print_byobu_session_names() {
 
 # Print the titles which can be enabled, disabled or deleted, one per line.
 # Usage: print_item_candidates enable|disable|delete [SESSION]
-# Without SESSION, print those of all sessions, because it may be typed later.
+# Without SESSION, print those of the current Byobu session. Outside Byobu,
+# print those of all sessions, because it may be typed later.
 print_item_candidates() {
   local wanted=on session
   local -a sessions=("${@:2}")
   [[ "$1" == enable ]] && wanted=off
   [[ "$1" == delete ]] && wanted=any
+
+  if (( ${#sessions[@]} == 0 )); then
+    session="$(current_byobu_session)"
+    has_session_file "$session" && sessions=("$session")
+  fi
   (( ${#sessions[@]} > 0 )) || mapfile -t sessions < <(print_session_names)
 
   for session in "${sessions[@]}"; do
