@@ -230,13 +230,18 @@ expect_equal '--add keeps a backup' \
 
 mkdir -p "$HOME/it's \$5"
 # shellcheck disable=SC1003 # a backslash at the end is intended
-tricky=("it's" 'say "hi" $x \' "it's \"\$x\"" '`id`' '# not a comment' '~')
+tricky=("it's" 'say "hi" $x \' "it's \"\$x\"" '`id`' 'a\\b \${HOME} \"'
+  '# not a comment' '~')
 for title in "${tricky[@]}"; do
   run --create tricky
   run --add "$title,~/it's \$5,: '\$x' \"a\"" -s tricky
   expect "--add: $title" 0 "Item 1 ($title) is added."
   expect_equal "--add stores exactly: $title" "$(values tricky)" \
     "<$title><--><$HOME/it's \$5><--><: '\$x' \"a\">"
+  expect_equal "--add uses only double quotes: $title" \
+    "$(grep -c '^  ".*"$' "$sessions/tricky")" 3
+  run --items -s tricky
+  expect "--items shows the command exactly: $title" 0 ": '\$x' \"a\""
   before="$(<"$sessions/tricky")"
   run --disable "$title" -s tricky
   run --items -s tricky
@@ -269,7 +274,7 @@ expect '--add to a missing session' 1 "session 'nowhere' does not exist"
 printf 'titles=()\ndestinations=( ) # none\n' >"$sessions/added"
 run --add 'A,/tmp' -s added
 expect_equal '--add to one-line arrays' "$(<"$sessions/added")" \
-  $'titles=(\n  \'A\'\n)\ndestinations=(\n  \'/tmp\'\n) # none'
+  $'titles=(\n  "A"\n)\ndestinations=(\n  "/tmp"\n) # none'
 run --add 'B,/' -s added
 run --disable A -s added
 run --add 'C,/,ls' -s added
@@ -282,7 +287,7 @@ printf 'titles=(\n\t"A"\n)\ndestinations=(\n\t"/"\n)' >"$sessions/added"
 run --add 'B,/,ls' -s added
 expect_equal '--add without a final newline, with tabs' \
   "$(<"$sessions/added")" \
-  $'titles=(\n\t"A"\n\t\'B\'\n)\ndestinations=(\n\t"/"\n\t\'/\'\n)\n\ncommands=(\n\t\'\'\n\t\'ls\'\n)'
+  $'titles=(\n\t"A"\n\t"B"\n)\ndestinations=(\n\t"/"\n\t"/"\n)\n\ncommands=(\n\t""\n\t"ls"\n)'
 : >"$sessions/added"
 run --add 'A,/' -s added
 expect '--add without arrays' 1 'titles and destinations are not defined'

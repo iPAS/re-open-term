@@ -102,30 +102,33 @@ A session is the file `~/.re-open-term/SESSION`:
 
 ```bash
 titles=(
-  'Home'
-  'Project'
-#  'Logs'
+  "Home"
+  "Project"
+#  "Logs"
 )
 
 destinations=(
   "${HOME}"
   "${HOME}/project"
-#  '/var/log'
+#  "/var/log"
 )
 
 # Optional
 commands=(
-  ''
-  'git status'
-#  'ls -la'
+  ""
+  "git status"
+#  "ls -la"
 )
 ```
 
 - Row N of each array belongs to item N.
 - All arrays must have the same number of rows.
     `commands` may be left out entirely;
-    use `''` for an item without a command.
-- Write one entry per line.
+    use `""` for an item without a command.
+- Write one entry per line, in double or single quotes.
+    Inside double quotes, write `\"`, `\$`, `` \` `` and `\\`
+    for these characters themselves.
+    `--add` does this for you.
 - A disabled item has a leading `#` on its row in every array.
     `--enable` and `--disable` edit these for you.
 - `--add`, `--delete`, `--enable`, `--disable` and `--destroy`
