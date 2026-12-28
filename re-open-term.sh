@@ -608,7 +608,7 @@ print_candidates() {
       continue
     else
       case "$word" in
-        --enable | --disable | --completion | --create)
+        --enable | --disable | --completion | --create | --add)
           action="${word#--}"
           pending="$action"
           ;;
@@ -630,8 +630,8 @@ print_candidates() {
       printf '%s\n' bash zsh
       return
       ;;
-    create)
-      # A new name
+    create | add)
+      # A new name or item
       return
       ;;
     config-path)
@@ -663,16 +663,16 @@ print_candidates() {
 
   # The options that are still possible, also before a - is typed
   if [[ -z "$action" && -n "$session" ]]; then
-    printf '%s\n' --byobu --kill-byobu --check --items --enable --disable \
-      --config-path
+    printf '%s\n' --byobu --kill-byobu --check --items --add --enable \
+      --disable --config-path
   elif [[ -z "$action" ]]; then
     printf '%s\n' --session --byobu --kill-byobu --list --create --check --items \
-      --enable --disable --config-path --completion --help
+      --add --enable --disable --config-path --completion --help
   fi
 
   if [[ -z "$session" ]]; then
     case "$action" in
-      byobu | kill-byobu | check | items | enable | disable)
+      byobu | kill-byobu | check | items | add | enable | disable)
         printf '%s\n' --session
         ;;
     esac

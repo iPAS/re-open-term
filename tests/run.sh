@@ -462,7 +462,7 @@ run --complete 0 ''
 expect 'complete: options' 0 '--kill-byobu'
 expect_equal 'complete: no session names without an option' \
   "$(grep -x work <<<"$output")" ''
-for option in --byobu --kill-byobu --check --items '--enable Off'; do
+for option in --byobu --kill-byobu --check --items '--enable Off' '--add A,/'; do
   # shellcheck disable=SC2086 # split into option and item
   set -- $option
   run --complete "$#" "$@" ''
@@ -505,6 +505,9 @@ run --complete 2 --config-path "$other" ''
 expect 'complete: options after --config-path' 0 '--session'
 run --complete 0 ''
 expect 'complete: --create' 0 '--create'
+expect 'complete: --add' 0 '--add'
+run --complete 1 --add ''
+expect_equal 'complete: nothing for a new item' "$output" ''
 run --complete 1 --create ''
 expect_equal 'complete: nothing for a new name' "$output" ''
 run --completion fish
