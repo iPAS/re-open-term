@@ -218,15 +218,21 @@ commands=(
   ''
 )
 SESSION
-for arguments in '--check' '--items' '--enable 1' '--disable 1' ''; do
+for arguments in '--check' '--items' '--enable 1' '--disable 1' '--session'; do
   # shellcheck disable=SC2086 # split into option and item
   run $arguments uneven
-  expect "uneven commands: ${arguments:-open}" 1 'different numbers of'
+  expect "uneven commands: $arguments" 1 'different numbers of'
 done
 
 # --- GNOME Terminal
 sample work
 run work
+expect 'a session name needs an option' 1 \
+  'to open a session, use: re-open-term.sh --session work'
+run 'a b'
+expect 'the suggested command is quoted' 1 '--session a\ b'
+expect_equal 'nothing was opened' "$(cat "$STUB_LOG" 2>/dev/null)" ''
+run --session work
 expect 'open' 0 "Session file: $sessions/work"
 expect_equal 'one tab per enabled item' "$(wc -l <"$STUB_LOG")" 2
 expect_equal 'tab without a command' "$(sed -n 1p "$STUB_LOG")" \
@@ -235,15 +241,12 @@ expect_equal 'tab with a command' "$(sed -n 2p "$STUB_LOG")" \
   "<--tab><--title=My: dir><--working-directory=$HOME/a dir><--><env><GNOME_TAB_TITLE=My: dir><bash><-lc><echo \"hi\"; exec bash>"
 
 : >"$STUB_LOG"
-run --session work
-expect_equal '--session opens the tabs' "$(wc -l <"$STUB_LOG")" 2
-: >"$STUB_LOG"
 run -s work
 expect_equal '-s opens the tabs' "$(wc -l <"$STUB_LOG")" 2
 
-run new
+run -s new
 expect 'creating a session can be declined' 0 'cancelled'
-output="$("$script" new 2>&1 <<<y)"
+output="$("$script" -s new 2>&1 <<<y)"
 status=$?
 expect 'create a session' 0 "Created: $sessions/new"
 run --items new
@@ -253,7 +256,11 @@ expect 'the created session is valid' 0 '  3  [on]   Development'
 sample work
 run --complete 0 ''
 expect 'complete: options' 0 '--kill-byobu'
-expect 'complete: sessions' 0 $'\nwork'
+expect_equal 'complete: no session names without an option' \
+  "$(grep -x work <<<"$output")" ''
+run --complete 1 --byobu ''
+expect 'complete: sessions after --byobu' 0 $'\nwork'
+run --complete 0 ''
 expect 'complete: --session' 0 '--session'
 for option in -s --session; do
   run --complete 1 "$option" ''

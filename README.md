@@ -13,8 +13,8 @@ $ re-open-term.sh --items
   2  [on]   Temporary files  /tmp  | ls -la
   3  [on]   System logs      /var/log  | df -h
   4  [off]  Root             /
-$ re-open-term.sh default          # open the enabled items as tabs
-$ re-open-term.sh --byobu default  # or as Byobu windows
+$ re-open-term.sh --session default  # open the enabled items as tabs
+$ re-open-term.sh --byobu default    # or as Byobu windows
 ```
 
 ## Requirements
@@ -56,8 +56,8 @@ source <(re-open-term.sh --completion zsh)
 
 | Command | What it does |
 |---|---|
-| `re-open-term.sh SESSION` | Open the session as GNOME Terminal tabs |
-| `re-open-term.sh --byobu SESSION` | Open it in Byobu, or attach if it is already running |
+| `re-open-term.sh --session SESSION` | Open the session as GNOME Terminal tabs |
+| `re-open-term.sh --byobu [SESSION]` | Open it in Byobu, or attach if it is already running |
 | `re-open-term.sh --kill-byobu [SESSION]` | Kill the Byobu session and all programs running in it |
 | `re-open-term.sh --list` | List the sessions |
 | `re-open-term.sh --check [SESSION]` | Check the session file for problems, without running it |
@@ -68,7 +68,11 @@ source <(re-open-term.sh --completion zsh)
 | `re-open-term.sh --help` | Show the help |
 
 - `ITEM` is the number shown by `--items`, or an exact title.
-- Without `SESSION`, the session is `default`.
+- `-s` is short for `--session`.
+    Both also name the session for the other options,
+    for example `--byobu -s SESSION`.
+- A session name without any option is an error.
+- Where `[SESSION]` is omitted, the session is `default`.
     The exception is `--kill-byobu`,
     which then kills the Byobu session it is run from.
 - Opening a session that does not exist offers to create its file.

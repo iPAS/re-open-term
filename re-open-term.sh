@@ -6,6 +6,7 @@ config_dir="${HOME}/.re-open-term"
 
 session_name=''
 session_name_given=false
+session_option_given=false
 list_sessions=false
 use_byobu=false
 item_action=''
@@ -16,7 +17,8 @@ usage() {
   local name="${0##*/}"
 
   cat <<EOF
-Usage: $name [--byobu] SESSION
+Usage: $name --session SESSION
+       $name --byobu [SESSION]
        $name --kill-byobu [SESSION]
        $name --list
        $name --check [SESSION]
@@ -30,7 +32,8 @@ Open the tabs of a session, or manage its items.
 An item is one (title, destination, command) entry of a session.
 
   -s, --session SESSION
-                  Name the session. This also works with the other options
+                  Open the session in GNOME Terminal tabs. With another
+                  option, only name the session: --byobu -s SESSION
   --byobu         Open the session in Byobu instead of GNOME Terminal tabs
   --kill-byobu    Kill the Byobu session, including all programs running in it.
                   Without SESSION, kill the one this command is run from
@@ -45,8 +48,7 @@ An item is one (title, destination, command) entry of a session.
   -h, --help      Show this help
 
 ITEM is the number shown by --items, or an exact title.
-With an option other than --kill-byobu, SESSION may be omitted and is then
-'default'.
+Where [SESSION] is omitted, it is 'default', except for --kill-byobu.
 Session files: ${config_dir}/SESSION
 Before each change, the file is copied to: ${config_dir}/.SESSION.bak
 EOF
@@ -517,7 +519,7 @@ print_candidates() {
 
   if [[ -z "$session" ]]; then
     case "$action" in
-      '' | byobu | check | items | enable | disable)
+      byobu | check | items | enable | disable)
         print_session_names
         ;;
       kill-byobu)
@@ -634,6 +636,7 @@ while (( $# > 0 )); do
         fail_usage "$argument needs a session name"
       fi
       set_session_name "$1"
+      session_option_given=true
       shift
       ;;
 
@@ -678,6 +681,14 @@ done
 if [[ -n "$item_action" ]] &&
   [[ "$list_sessions" == true || "$use_byobu" == true ]]; then
   fail_usage "--$item_action cannot be combined with --list or --byobu"
+fi
+
+
+# Opening a session needs an explicit option, so that a stray word does not
+if [[ -z "$item_action" && "$list_sessions" == false &&
+  "$use_byobu" == false && "$session_option_given" == false ]]; then
+  printf -v quoted_name '%q' "$session_name"
+  fail "to open a session, use: ${0##*/} --session $quoted_name"
 fi
 
 
