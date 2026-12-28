@@ -10,7 +10,7 @@ work="$(mktemp -d)" || exit 1
 export HOME="$work/home"
 export TMUX_TMPDIR="$work/tmux"
 export STUB_LOG="$work/terminal.log"
-unset TMUX TMUX_PANE
+unset TMUX TMUX_PANE TERM_TAB_TITLE GNOME_TAB_TITLE
 sessions="$HOME/.re-open-term"
 mkdir -p "$sessions" "$TMUX_TMPDIR" "$work/bin" "$HOME/a dir"
 PATH="$work/bin:$PATH"
@@ -641,6 +641,66 @@ run --complete 1 --destroy ''
 expect 'complete: sessions to destroy' 0 $'\nwork'
 run --complete 1 --create ''
 expect_equal 'complete: nothing for a new name' "$output" ''
+run --complete 1 --shell-title ''
+expect_equal 'complete: shells after --shell-title' "$output" $'bash\nzsh'
+
+# --- Terminal titles
+run --shell-title
+expect '--shell-title without a shell' 1 'needs a shell: bash or zsh'
+run --shell-title fish
+expect '--shell-title: unsupported shell' 1 'unsupported shell: fish'
+
+# Run COMMANDS in an interactive Bash that loads RC and then the title code,
+# and print the terminal titles that it sets, one per line.
+# Usage: bash_titles RC COMMANDS [NAME=VALUE...]
+bash_titles() {
+  printf '%s\nsource <("%s" --shell-title bash)\n' "$1" "$script" >"$work/rc"
+  env "${@:3}" setsid -w bash --rcfile "$work/rc" -i 2>&1 <<<"$2" |
+    grep -aoP '\x1b\]0;\K[^\a]*'
+}
+prompt="PS1='\\[\\e]0;prompt\\a\\]> '"
+expect_equal 'bash: the item title comes after that of the prompt' \
+  "$(bash_titles "$prompt" '' 'GNOME_TAB_TITLE=My: $(id) \W' | head -n 2)" \
+  $'prompt\nMy: $(id) \\W'
+expect_equal 'bash: another terminal keeps its title' \
+  "$(bash_titles "$prompt" '' | sort -u)" prompt
+expect_equal 'bash: Byobu keeps its title' \
+  "$(bash_titles "$prompt" '' GNOME_TAB_TITLE=Tab TMUX=x TERM_TAB_TITLE=work |
+    sort -u)" $'prompt\nwork'
+expect_equal 'bash: set-term-title, and without a title' \
+  "$(bash_titles "PS1='> '" $'set-term-title A b\nset-term-title')" 'A b'
+for hook in 'PROMPT_COMMAND="rebuild;"' 'PROMPT_COMMAND=(rebuild)'; do
+  expect_equal "bash: a prompt that is rebuilt: $hook" \
+    "$(bash_titles "rebuild() { $prompt; }; $hook" '' GNOME_TAB_TITLE=Tab |
+      head -n 2)" $'prompt\nTab'
+done
+expect_equal 'bash: the exit status is kept' \
+  "$(bash_titles '' $'(exit 3)\nset-term-title "status $?"' |
+    head -n 1)" 'status 3'
+expect_equal 'bash: an existing set-term-title is used' \
+  "$(bash_titles 'set-term-title() { printf "\e]0;own %s\a" "$*"; }; PS1=' '' \
+    GNOME_TAB_TITLE=Tab)" 'own Tab'
+
+if command -v zsh >/dev/null; then
+  # The same for Zsh
+  zsh_titles() {
+    mkdir -p "$work/zsh"
+    printf '%s\nsource <("%s" --shell-title zsh)\n' "$1" "$script" \
+      >"$work/zsh/.zshrc"
+    env ZDOTDIR="$work/zsh" "${@:3}" setsid -w zsh -d -i 2>&1 <<<"$2" |
+      grep -aoP '\x1b\]0;\K[^\a]*'
+  }
+  hook='precmd() { print -n "\e]0;prompt\a" }'
+  expect_equal 'zsh: the item title comes after that of the prompt' \
+    "$(zsh_titles "$hook" '' 'GNOME_TAB_TITLE=My: $(id) %~ \W' | head -n 2)" \
+    $'prompt\nMy: $(id) %~ \\W'
+  expect_equal 'zsh: another terminal keeps its title' \
+    "$(zsh_titles "$hook" '' | sort -u)" prompt
+  expect_equal 'zsh: an existing set-term-title is used' \
+    "$(zsh_titles 'set-term-title() { print -n "\e]0;own $*\a" }' '' \
+      GNOME_TAB_TITLE=Tab)" 'own Tab'
+fi
+
 run --completion fish
 expect 'unsupported shell' 1 'unsupported shell: fish'
 
