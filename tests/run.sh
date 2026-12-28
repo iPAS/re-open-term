@@ -25,6 +25,11 @@ cat >"$work/bin/gnome-terminal" <<'STUB'
 #!/bin/bash
 printf '<%s>' "$@" >>"$STUB_LOG"
 printf '\n' >>"$STUB_LOG"
+# Run the tab if requested, with a command for the shell that stays open
+if [[ -n "${STUB_RUN:-}" ]]; then
+  while [[ "$1" != -- ]]; do shift; done
+  "${@:2}" <<<'echo shell started' 2>&1
+fi
 STUB
 # Plain tmux without attaching, because the tests have no terminal
 cat >"$work/bin/byobu-tmux" <<'STUB'
@@ -485,11 +490,25 @@ expect_equal 'one tab per enabled item' "$(wc -l <"$STUB_LOG")" 2
 expect_equal 'tab without a command' "$(sed -n 1p "$STUB_LOG")" \
   "<--tab><--title=Home><--working-directory=$HOME><--><env><GNOME_TAB_TITLE=Home><bash>"
 expect_equal 'tab with a command' "$(sed -n 2p "$STUB_LOG")" \
-  "<--tab><--title=My: dir><--working-directory=$HOME/a dir><--><env><GNOME_TAB_TITLE=My: dir><bash><-lc><echo \"hi\"; exec bash>"
+  "<--tab><--title=My: dir><--working-directory=$HOME/a dir><--><env><GNOME_TAB_TITLE=My: dir><bash><-lc><eval echo\\ \\\"hi\\\"; exec bash>"
 
 : >"$STUB_LOG"
 run -s work
 expect_equal '-s opens the tabs' "$(wc -l <"$STUB_LOG")" 2
+
+# A shell follows the command, whatever the command ends with
+# shellcheck disable=SC1003 # a backslash at the end is intended
+command_endings=('echo ran &' 'echo ran;' 'echo ran # note' 'echo ran \')
+for command in "${command_endings[@]}"; do
+  printf '%s=(\n  %s\n)\n' titles "'A'" destinations "'/'" \
+    commands "'$command'" >"$sessions/ending"
+  run --check -s ending
+  expect "--check: $command" 0 'errors: 0, warnings: 0'
+  STUB_RUN=1 run -s ending
+  expect "the command runs: $command" 0 'ran'
+  expect "a shell follows: $command" 0 'shell started'
+done
+rm "$sessions/ending"
 
 run -s new
 expect 'creating a session can be declined' 0 'cancelled'
@@ -758,6 +777,25 @@ if command -v tmux >/dev/null; then
   expect_equal 'complete: running sessions before --kill-byobu' "$output" work
   run --complete 2 --kill-byobu -s ''
   expect_equal 'complete: running sessions after -s' "$output" work
+
+  # A shell follows the command, whatever the command ends with
+  for index in "${!command_endings[@]}"; do
+    command="${command_endings[index]}"
+    printf '%s=(\n  %s\n)\n' titles "'A'" destinations "'/'" \
+      commands "'$command'" >"$sessions/ending$index"
+    run --byobu -s "ending$index"
+    tmux send-keys -t "=ending$index:" 'echo shell $((40 + 2))' Enter 2>/dev/null
+    for (( try = 0; try < 50; try++ )); do
+      output="$(tmux capture-pane -p -t "=ending$index:" 2>&1)"
+      [[ "$output" == *'shell 42'* ]] && break
+      sleep 0.1
+    done
+    status=0
+    expect "Byobu: the command runs: $command" 0 'ran'
+    expect "Byobu: a shell follows: $command" 0 'shell 42'
+    tmux kill-session -t "=ending$index" 2>/dev/null
+    rm "$sessions/ending$index"
+  done
 
   # Without --session, inside Byobu. Pretend to run in the first pane.
   # Usage: inside BYOBU_SESSION [ARGUMENT...]
