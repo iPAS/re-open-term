@@ -486,7 +486,7 @@ print_candidates() {
       continue
     else
       case "$word" in
-        --enable | --disable | --completion)
+        --enable | --disable | --completion | --create)
           action="${word#--}"
           pending="$action"
           ;;
@@ -506,6 +506,10 @@ print_candidates() {
   case "$pending" in
     completion)
       printf '%s\n' bash zsh
+      return
+      ;;
+    create)
+      # A new name
       return
       ;;
     config-path)
@@ -540,8 +544,8 @@ print_candidates() {
     printf '%s\n' --byobu --kill-byobu --check --items --enable --disable \
       --config-path
   elif [[ -z "$action" ]]; then
-    printf '%s\n' --session --byobu --kill-byobu --list --check --items --enable \
-      --disable --config-path --completion --help
+    printf '%s\n' --session --byobu --kill-byobu --list --create --check --items \
+      --enable --disable --config-path --completion --help
   fi
 
   if [[ -z "$session" ]]; then

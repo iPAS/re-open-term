@@ -419,6 +419,10 @@ for directory in '~/more' '$HOME/more/'; do
 done
 run --complete 2 --config-path "$other" ''
 expect 'complete: options after --config-path' 0 '--session'
+run --complete 0 ''
+expect 'complete: --create' 0 '--create'
+run --complete 1 --create ''
+expect_equal 'complete: nothing for a new name' "$output" ''
 run --completion fish
 expect 'unsupported shell' 1 'unsupported shell: fish'
 
