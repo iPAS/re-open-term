@@ -126,6 +126,35 @@ destination_lines=()  destination_states=()  destination_values=()
 command_lines=()      command_states=()      command_values=()
 
 
+# Print the text inside "...": without escapes, with only HOME expanded
+double_quoted_to_text() {
+  local rest="$1" text=''
+  local escape_regex='^\\(["\$`])'
+  local plain_regex='^[^\$]+'
+
+  while [[ -n "$rest" ]]; do
+    if [[ "$rest" =~ $escape_regex ]]; then
+      text+="${BASH_REMATCH[1]}"
+      rest="${rest:2}"
+    elif [[ "$rest" == '${HOME}'* ]]; then
+      text+="$HOME"
+      rest="${rest:7}"
+    elif [[ "$rest" == '$HOME/'* ]]; then
+      text+="$HOME"
+      rest="${rest:5}"
+    elif [[ "$rest" =~ $plain_regex ]]; then
+      text+="${BASH_REMATCH[0]}"
+      rest="${rest:${#BASH_REMATCH[0]}}"
+    else
+      text+="${rest:0:1}"
+      rest="${rest:1}"
+    fi
+  done
+
+  printf '%s' "$text"
+}
+
+
 # Print a shell word as readable text: unquoted, with only HOME expanded
 word_to_text() {
   local word="$1" text='' piece
@@ -139,7 +168,9 @@ word_to_text() {
       word="${word:${#BASH_REMATCH[0]}}"
       continue
     elif [[ "$word" =~ $double_regex ]]; then
-      piece="${BASH_REMATCH[1]}"
+      word="${word:${#BASH_REMATCH[0]}}"
+      text+="$(double_quoted_to_text "${BASH_REMATCH[1]}")"
+      continue
     elif [[ "$word" =~ $bare_regex ]]; then
       piece="${BASH_REMATCH[0]}"
     else
@@ -149,7 +180,6 @@ word_to_text() {
 
     piece="${piece//'${HOME}'/"$HOME"}"
     piece="${piece//'$HOME/'/"$HOME/"}"
-    piece="${piece//'\"'/'"'}"
     text+="$piece"
   done
 
@@ -399,17 +429,21 @@ write_config() {
 }
 
 
-# Print text as one shell word that entry_regex accepts
-quote_word() {
+# Escape text for use inside "..."
+escape_text() {
   local text="$1"
 
-  if [[ "$text" != *\'* ]]; then
-    printf "'%s'" "$text"
-  elif [[ "$text" != *[\\\"\$\`]* ]]; then
-    printf '"%s"' "$text"
-  else
-    printf "'%s'" "${text//\'/\'\"\'\"\'}"
-  fi
+  text="${text//\\/\\\\}"
+  text="${text//\"/\\\"}"
+  text="${text//\$/\\\$}"
+  text="${text//\`/\\\`}"
+  printf '%s' "$text"
+}
+
+
+# Print text as one shell word that entry_regex accepts
+quote_word() {
+  printf '"%s"' "$(escape_text "$1")"
 }
 
 
@@ -444,18 +478,16 @@ add_item() {
   [[ -n "$title" ]] || fail 'the title is empty'
   [[ -n "$destination" ]] || fail 'the destination is empty'
 
-  # The shell does not expand these inside a word such as Title,~/directory
+  # The shell does not expand these inside a word such as Title,~/directory.
+  # The last one is the full path, to keep the session file portable.
   directory="$destination"
   destination_word="$(quote_word "$destination")"
-  for prefix in '~' '$HOME' '${HOME}'; do
+  for prefix in '~' '$HOME' '${HOME}' "${HOME%/}"; do
+    [[ -n "$prefix" ]] || continue
     if [[ "$destination" == "$prefix" || "$destination" == "$prefix/"* ]]; then
       rest="${destination#"$prefix"}"
       directory="${HOME}${rest}"
-      if [[ "$rest" == *[\\\"\$\`]* ]]; then
-        destination_word='"${HOME}"'"$(quote_word "$rest")"
-      else
-        destination_word='"${HOME}'"$rest"'"'
-      fi
+      destination_word='"${HOME}'"$(escape_text "$rest")"'"'
       break
     fi
   done
@@ -490,7 +522,7 @@ add_item() {
     [[ "${config_lines[-1]}" == *$'\n' ]] || text=$'\n'"$text"
     for index in "${!title_states[@]}"; do
       [[ "${title_states[index]}" == on ]] || text+='#'
-      text+="$indent''"$'\n'
+      text+="$indent"'""'$'\n'
     done
     config_lines+=("$text$indent$command_word"$'\n)\n')
   fi
@@ -1111,23 +1143,23 @@ if [[ ! -f "$config_file" ]]; then
       mkdir -p -- "$config_dir" || fail "cannot create $config_dir"
       cat >"$config_file" <<'EOF'
 titles=(
-  'Home'
-  'Here'
-  'Development'
+  "Home"
+  "Here"
+  "Development"
 )
 
 destinations=(
   "${HOME}"
-  '.'
+  "."
   "${HOME}/Development"
 )
 
 # Optional.
 # If omitted, no startup commands are executed.
 commands=(
-  ''
-  ''
-  'git status'
+  ""
+  ""
+  "git status"
 )
 EOF
       printf 'Created: %s\n' "$config_file"
