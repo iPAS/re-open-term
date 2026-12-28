@@ -26,6 +26,7 @@ Usage: $name --session SESSION
        $name --check [--session SESSION]
        $name --items [--session SESSION]
        $name --add TITLE,DESTINATION[,COMMAND] [--session SESSION]
+       $name --delete ITEM [--session SESSION]
        $name --enable ITEM [--session SESSION]
        $name --disable ITEM [--session SESSION]
        $name --completion bash|zsh
@@ -52,6 +53,7 @@ An item is one (title, destination, command) entry of a session.
   --items         List the items of a session, including disabled ones
   --add TITLE,DESTINATION[,COMMAND]
                   Add an item at the end. Only COMMAND may contain commas
+  --delete ITEM   Delete an item, enabled or not, without asking
   --enable ITEM   Enable an item (remove the leading #)
   --disable ITEM  Disable an item (insert a leading #)
   --completion SHELL
@@ -82,7 +84,7 @@ fail_usage() {
 
 set_item_action() {
   if [[ -n "$item_action" ]]; then
-    fail_usage 'only one of --create, --check, --items, --add, --enable, --disable and --kill-byobu can be used'
+    fail_usage 'only one of --create, --check, --items, --add, --delete, --enable, --disable and --kill-byobu can be used'
   fi
   item_action="$1"
 }
@@ -493,6 +495,22 @@ add_item() {
 }
 
 
+# Delete the item at item_index
+delete_item() {
+  local line_index
+
+  for line_index in "${title_lines[item_index]}" \
+    "${destination_lines[item_index]}" ${command_lines[item_index]:-}; do
+    config_lines[line_index]=''
+  done
+
+  write_config
+  printf 'Item %d (%s) is deleted. The previous version is in %s\n' \
+    "$((item_index + 1))" "${title_values[item_index]}" \
+    "${config_dir}/.${session_name}.bak"
+}
+
+
 # Usage: change_item on|off
 change_item() {
   local state="$1" word=enabled line line_index indent
@@ -845,7 +863,7 @@ while (( $# > 0 )); do
       shift
       ;;
 
-    --enable | --disable)
+    --delete | --enable | --disable)
       set_item_action "${argument#--}"
       if [[ -z "${1:-}" || "$1" == --* || "$1" == -s ]]; then
         fail_usage "$argument needs an item number or title"
@@ -996,7 +1014,9 @@ if [[ -n "$item_action" ]]; then
     add_item
   else
     find_item
-    if [[ "$item_action" == enable ]]; then
+    if [[ "$item_action" == delete ]]; then
+      delete_item
+    elif [[ "$item_action" == enable ]]; then
       change_item on
     else
       change_item off

@@ -64,6 +64,7 @@ source <(re-open-term.sh --completion zsh)
 | `re-open-term.sh --check [-s SESSION]` | Check the session file for problems, without running it |
 | `re-open-term.sh --items [-s SESSION]` | List the items, including disabled ones |
 | `re-open-term.sh --add TITLE,DESTINATION[,COMMAND] [-s SESSION]` | Add an item at the end |
+| `re-open-term.sh --delete ITEM [-s SESSION]` | Delete an item, enabled or not |
 | `re-open-term.sh --enable ITEM [-s SESSION]` | Enable an item |
 | `re-open-term.sh --disable ITEM [-s SESSION]` | Disable an item |
 | `re-open-term.sh --completion bash\|zsh` | Print the completion code |
@@ -83,6 +84,8 @@ Add `--config-path DIRECTORY` to any of these
     Quote the value if it contains spaces:
     `--add 'Project,~/project,git status'`.
     The destination must exist.
+- `--delete` does not ask for confirmation.
+    The items after the deleted one get new numbers.
 - `--create` needs an existing directory, and never changes an existing file.
 - Opening a session that does not exist offers to create its file,
     with a few sample items.
@@ -119,7 +122,7 @@ commands=(
 - Write one entry per line.
 - A disabled item has a leading `#` on its row in every array.
     `--enable` and `--disable` edit these for you.
-- `--add`, `--enable` and `--disable` first copy the file
+- `--add`, `--delete`, `--enable` and `--disable` first copy the file
     to `~/.re-open-term/.SESSION.bak`,
     replacing the previous backup.
 - After its command ends, a tab stays open with a shell.
@@ -127,8 +130,7 @@ commands=(
 > [!WARNING]
 > A session file is Bash code, and opening a session runs it.
 > Only open session files that you trust.
-> `--check`, `--items`, `--enable` and `--disable` read the file as text
-> and do not run it.
+> The other options read the file as text and do not run it.
 
 ### Another location
 

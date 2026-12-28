@@ -288,6 +288,49 @@ run --add 'A,/' -s added
 expect '--add without arrays' 1 'titles and destinations are not defined'
 rm -- "$sessions/added"
 
+# --- Delete
+sample gone
+before="$(<"$sessions/gone")"
+run --delete 'My: dir' -s gone
+expect '--delete by title' 0 \
+  "Item 2 (My: dir) is deleted. The previous version is in $sessions/.gone.bak"
+expect_equal 'only the rows of the item are removed' "$(<"$sessions/gone")" \
+  "$(grep -v -e 'My: dir' -e 'a dir' -e 'echo' <<<"$before")"
+expect_equal '--delete keeps a backup' "$(<"$sessions/.gone.bak")" "$before"
+run --delete 2 -s gone
+expect '--delete a disabled item, renumbered' 0 'Item 2 (Off) is deleted.'
+run --delete 1 -s gone
+expect '--delete the last item' 0 'Item 1 (Home) is deleted.'
+run --check -s gone
+expect 'the file without items is valid' 0 'Items: 0 (0 enabled), errors: 0'
+run --add 'New,/' -s gone
+expect '--add after deleting all items' 0 'Item 1 (New) is added.'
+
+run --add 'New,/tmp' -s gone
+before="$(<"$sessions/gone")"
+run --delete New -s gone
+expect '--delete an ambiguous title' 1 "several items are titled 'New'"
+run --delete 3 -s gone
+expect '--delete an unknown number' 1 'no item number 3'
+run --delete 0 -s gone
+expect '--delete item 0' 1 'no item number 0'
+run --delete Nothing -s gone
+expect '--delete an unknown title' 1 "no item titled 'Nothing'"
+run --delete -s gone
+expect '--delete without an item' 1 '--delete needs an item'
+run --delete 1 --disable 1 -s gone
+expect '--delete with --disable' 1 'only one of'
+expect_equal 'a refused --delete changes nothing' "$(<"$sessions/gone")" "$before"
+run --delete 1 -s nowhere
+expect '--delete from a missing session' 1 "session 'nowhere' does not exist"
+
+printf 'titles=(\n  "A"\n#  "B"\n)\ndestinations=(\n  "/"\n#  "/tmp"\n)\n' \
+  >"$sessions/gone"
+run --delete A -s gone
+expect_equal '--delete without commands' "$(<"$sessions/gone")" \
+  $'titles=(\n#  "B"\n)\ndestinations=(\n#  "/tmp"\n)'
+rm -- "$sessions/gone"
+
 # --- Check
 run --check -s work
 expect '--check: disabled problem is a warning' 0 'errors: 0, warnings: 1'
@@ -409,6 +452,8 @@ rm -- "$other/made"
 run --config-path "$other" --create made
 run --config-path "$other" --add 'A,/' -s made
 expect '--config-path --add' 0 'Item 1 (A) is added.'
+run --config-path "$other" --delete A -s made
+expect '--config-path --delete' 0 "previous version is in $other/.made.bak"
 rm -- "$other/made"
 run --config-path "$other" --disable 1 -s work
 expect '--config-path --disable' 0 'Item 1 (Elsewhere) is now disabled.'
