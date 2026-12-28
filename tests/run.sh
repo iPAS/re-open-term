@@ -680,6 +680,57 @@ if command -v tmux >/dev/null; then
   run --complete 2 --kill-byobu -s ''
   expect_equal 'complete: running sessions after -s' "$output" work
 
+  # Without --session, inside Byobu. Pretend to run in the first pane.
+  # Usage: inside BYOBU_SESSION [ARGUMENT...]
+  inside() {
+    local pane socket
+    pane="$(tmux display-message -p -t "=$1:" '#{pane_id}')"
+    socket="$(tmux display-message -p -t "=$1:" '#{socket_path},#{pid},0')"
+    shift
+    output="$(TMUX="$socket" TMUX_PANE="$pane" "$script" "$@" 2>&1 </dev/null)"
+    status=$?
+  }
+  sed 's/Home/Default/' "$sessions/work" >"$sessions/default"
+  before="$(<"$sessions/default")"
+
+  inside work --items
+  expect 'inside: --items uses the current session' 0 '[on]   Home'
+  expect 'inside: a note names the session' 0 \
+    'Using the current Byobu session: work'
+  inside work --check
+  expect 'inside: --check' 0 "Session file: $sessions/work"
+  inside work --disable Home
+  expect 'inside: --disable' 0 'Item 1 (Home) is now disabled.'
+  inside work --enable 1
+  expect 'inside: --enable' 0 'Item 1 (Home) is now enabled.'
+  inside work --add 'Here,/'
+  expect 'inside: --add' 0 'Item 4 (Here) is added.'
+  inside work --delete Here
+  expect 'inside: --delete' 0 'Item 4 (Here) is deleted.'
+  expect_equal 'inside: default is unchanged' "$(<"$sessions/default")" "$before"
+  inside work --byobu
+  expect 'inside: --byobu' 0 "Byobu session 'work' already exists"
+  inside work --items -s default
+  expect 'inside: --session takes precedence' 0 '[on]   Default'
+  expect_equal 'inside: no note with --session' "$(grep -c Using <<<"$output")" 0
+  inside work --config-path "$other" --items
+  expect 'inside: --config-path' 0 '[on]   Elsewhere'
+  output="$(TMUX=/nonexistent,1,0 TMUX_PANE=%0 "$script" --items 2>&1)"
+  status=$?
+  expect 'a stale Byobu environment: default' 0 '[on]   Default'
+  run --items
+  expect 'outside: default' 0 '[on]   Default'
+  expect_equal 'outside: no note' "$(grep -c Using <<<"$output")" 0
+
+  for name in plain a/b; do
+    tmux new-session -d -s "$name"
+    inside "$name" --items
+    expect "inside a session without a file: $name" 0 '[on]   Default'
+    expect "inside a session without a file, a note: $name" 0 \
+      "Using 'default', because the current Byobu session has no session file: $name"
+    tmux kill-session -t "=$name"
+  done
+
   run --config-path "$other" --byobu -s work
   expect 'same name in another directory: attach' 0 'already exists. Attaching'
   run --config-path "$other" --byobu -s elsewhere

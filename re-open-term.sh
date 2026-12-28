@@ -66,7 +66,8 @@ An item is one (title, destination, command) entry of a session.
   -h, --help      Show this help
 
 ITEM is the number shown by --items, or an exact title.
-Where --session is optional, the default is 'default', except for --kill-byobu.
+Without --session, the session is the Byobu session this command is run from.
+Outside Byobu, or if that has no session file, it is 'default'.
 Session files: ${config_dir}/SESSION
 Before each change, the file is copied to: ${config_dir}/.SESSION.bak
 EOF
@@ -589,6 +590,19 @@ print_session_names() {
 }
 
 
+# Print the name of the Byobu session this is run from, or nothing
+current_byobu_session() {
+  [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] || return
+  tmux display-message -p -t "$TMUX_PANE" '#S' 2>/dev/null
+}
+
+
+# Byobu sessions may have any name, also one that is not a valid file name
+has_session_file() {
+  [[ -n "$1" && "$1" != .* && "$1" != */* && -f "${config_dir}/$1" ]]
+}
+
+
 # Print the sessions which are running in Byobu
 print_byobu_session_names() {
   local session
@@ -977,7 +991,7 @@ if [[ "$item_action" == kill-byobu ]]; then
   if [[ "$session_name_given" == false ]]; then
     [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] ||
       fail_usage '--kill-byobu needs a session name when not run inside Byobu'
-    session_name="$(tmux display-message -p -t "$TMUX_PANE" '#S' 2>/dev/null)"
+    session_name="$(current_byobu_session)"
     [[ -n "$session_name" ]] || fail 'cannot find the current Byobu session'
   fi
   [[ -n "$session_name" ]] || fail_usage 'the session name is empty'
@@ -994,9 +1008,19 @@ if [[ "$item_action" == kill-byobu ]]; then
 fi
 
 
-# Use the default session when no session name was specified
+# Without a session name, use the current Byobu session or the default one.
+# Say which, because some options change the session file.
 if [[ "$session_name_given" == false ]]; then
   session_name='default'
+  current_session="$(current_byobu_session)"
+
+  if has_session_file "$current_session"; then
+    session_name="$current_session"
+    printf 'Using the current Byobu session: %s\n' "$session_name" >&2
+  elif [[ -n "$current_session" ]]; then
+    printf "Using 'default', because the current Byobu session has no session file: %s\n" \
+      "$current_session" >&2
+  fi
 fi
 
 if [[ -z "$session_name" || "$session_name" == .* || "$session_name" == */* ]]; then
