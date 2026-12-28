@@ -1,0 +1,140 @@
+# re-open-term
+
+Open a named set of terminal tabs with one command.
+
+Each session is a small file that lists tabs:
+    a title, a directory, and optionally a command to run first.
+`re-open-term.sh` opens them as GNOME Terminal tabs,
+    or as windows of a [Byobu](https://www.byobu.org/) session.
+
+```console
+$ re-open-term.sh --items
+  1  [on]   Home             /home/me
+  2  [on]   Temporary files  /tmp  | ls -la
+  3  [on]   System logs      /var/log  | df -h
+  4  [off]  Root             /
+$ re-open-term.sh default          # open the enabled items as tabs
+$ re-open-term.sh --byobu default  # or as Byobu windows
+```
+
+## Requirements
+
+- Linux with Bash (developed and tested on Bash 5.2)
+- GNOME Terminal, or Byobu with tmux for `--byobu` and `--kill-byobu`
+
+## Install
+
+```bash
+git clone https://github.com/iPAS/re-open-term.git
+cd re-open-term
+
+# Make the command available. ~/.local/bin must be in your PATH.
+mkdir -p ~/.local/bin
+ln -s "$PWD/re-open-term.sh" ~/.local/bin/
+
+# Start with the example session (-n keeps an existing file)
+mkdir -p ~/.re-open-term
+cp -n examples/default ~/.re-open-term/default
+```
+
+### Tab completion
+
+It completes options, session names and item titles.
+For Bash, add this line to `~/.bashrc`:
+
+```bash
+source <(re-open-term.sh --completion bash)
+```
+
+For Zsh, add this line to `~/.zshrc`, after `compinit`:
+
+```zsh
+source <(re-open-term.sh --completion zsh)
+```
+
+## Usage
+
+| Command | What it does |
+|---|---|
+| `re-open-term.sh SESSION` | Open the session as GNOME Terminal tabs |
+| `re-open-term.sh --byobu SESSION` | Open it in Byobu, or attach if it is already running |
+| `re-open-term.sh --kill-byobu [SESSION]` | Kill the Byobu session and all programs running in it |
+| `re-open-term.sh --list` | List the sessions |
+| `re-open-term.sh --check [SESSION]` | Check the session file for problems, without running it |
+| `re-open-term.sh --items [SESSION]` | List the items, including disabled ones |
+| `re-open-term.sh --enable ITEM [SESSION]` | Enable an item |
+| `re-open-term.sh --disable ITEM [SESSION]` | Disable an item |
+| `re-open-term.sh --completion bash\|zsh` | Print the completion code |
+| `re-open-term.sh --help` | Show the help |
+
+- `ITEM` is the number shown by `--items`, or an exact title.
+- Without `SESSION`, the session is `default`.
+    The exception is `--kill-byobu`,
+    which then kills the Byobu session it is run from.
+- Opening a session that does not exist offers to create its file.
+
+## Session files
+
+A session is the file `~/.re-open-term/SESSION`:
+
+```bash
+titles=(
+  'Home'
+  'Project'
+#  'Logs'
+)
+
+destinations=(
+  "${HOME}"
+  "${HOME}/project"
+#  '/var/log'
+)
+
+# Optional
+commands=(
+  ''
+  'git status'
+#  'ls -la'
+)
+```
+
+- Row N of each array belongs to item N.
+- All arrays must have the same number of rows.
+    `commands` may be left out entirely;
+    use `''` for an item without a command.
+- Write one entry per line.
+- A disabled item has a leading `#` on its row in every array.
+    `--enable` and `--disable` edit these for you.
+    They first copy the file to `~/.re-open-term/.SESSION.bak`,
+    replacing the previous backup.
+- After its command ends, a tab stays open with a shell.
+
+> [!WARNING]
+> A session file is Bash code, and opening a session runs it.
+> Only open session files that you trust.
+> `--check`, `--items`, `--enable` and `--disable` read the file as text
+> and do not run it.
+
+## Tab titles
+
+Your shell prompt may replace the titles.
+To let your `~/.bashrc` keep them, these variables are set in each new shell:
+
+- `GNOME_TAB_TITLE`: the item title, in GNOME Terminal tabs.
+- `TERM_TAB_TITLE`: the session name, in Byobu windows.
+    If your `~/.bashrc` defines a function named `set-term-title`,
+    it is called with the session name.
+
+## Tests
+
+```bash
+tests/run.sh
+```
+
+The tests use a temporary home directory and a separate tmux server,
+    so they do not touch your sessions.
+Tests that need tmux or Zsh are skipped if it is not installed.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,26 @@
+# Session file for re-open-term.sh. Copy it to ~/.re-open-term/default
+#
+# Row N of each array belongs to item N. Write one entry per line.
+# An item is disabled by a leading # on its row in every array.
+
+titles=(
+  'Home'
+  'Temporary files'
+  'System logs'
+#  'Root'
+)
+
+destinations=(
+  "${HOME}"
+  '/tmp'
+  '/var/log'
+#  '/'
+)
+
+# Optional: the command to run first in each tab. '' runs nothing.
+commands=(
+  ''
+  'ls -la'
+  'df -h'
+#  ''
+)
