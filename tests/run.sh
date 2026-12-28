@@ -258,6 +258,70 @@ expect 'create a session' 0 "Created: $sessions/new"
 run --items -s new
 expect 'the created session is valid' 0 '  3  [on]   Development'
 
+# --- Another location for the session files
+other="$work/other dir"
+mkdir -p "$other"
+sample work
+sed 's/Home/Elsewhere/' "$sessions/work" >"$other/elsewhere"
+cp "$other/elsewhere" "$other/work"
+original="$(<"$sessions/work")"
+
+run --config-path "$other" --list
+expect_equal '--config-path --list' "$output" $'elsewhere\nwork'
+run --items -s work --config-path "$other/"
+expect '--config-path after the other options' 0 '  1  [on]   Elsewhere'
+run --config-path "$other/" --check -s elsewhere
+expect '--config-path --check' 0 "Session file: $other/elsewhere"
+output="$(cd "$work" && "$script" --config-path 'other dir' --items -s work)"
+status=$?
+expect 'relative --config-path' 0 'Elsewhere'
+
+run --config-path "$other" --disable 1 -s work
+expect '--config-path --disable' 0 'Item 1 (Elsewhere) is now disabled.'
+expect_equal 'the backup is next to the session file' \
+  "$([[ -f "$other/.work.bak" ]] && echo yes)" yes
+expect_equal 'the default session file is unchanged' \
+  "$(<"$sessions/work")" "$original"
+run --config-path "$other" --enable 1 -s work
+expect '--config-path --enable' 0 'Item 1 (Elsewhere) is now enabled.'
+
+: >"$STUB_LOG"
+run --config-path "$other" -s work
+expect_equal '--config-path opens the tabs' \
+  "$(grep -c -e '--title=Elsewhere' "$STUB_LOG")" 1
+output="$("$script" --config-path "$other" -s new 2>&1 <<<y)"
+status=$?
+expect '--config-path creates a session file' 0 "Created: $other/new"
+
+: >"$STUB_LOG"
+for arguments in '-s work' '--byobu' '--kill-byobu' '--list' '--check' \
+  '--items' '--enable 1' '--disable 1'; do
+  # shellcheck disable=SC2086 # split into option and item
+  output="$("$script" --config-path "$work/missing" $arguments 2>&1 <<<y)"
+  status=$?
+  expect "missing directory: $arguments" 1 \
+    "not an existing directory: $work/missing"
+done
+expect_equal 'the missing directory is not created' \
+  "$([[ -e "$work/missing" ]] && echo yes)$(<"$STUB_LOG")" ''
+output="$(HOME="$work/bin" "$script" \
+  --config-path "$work/bin/.re-open-term" -s work 2>&1 <<<y)"
+status=$?
+expect 'the default directory, given but missing' 1 \
+  'not an existing directory'
+run --config-path "$other/work" --list
+expect 'a file as --config-path' 1 'not an existing directory'
+run --config-path
+expect '--config-path without a directory' 1 'needs a directory'
+run --config-path ''
+expect '--config-path with an empty name' 1 'needs a directory'
+run --config-path --list
+expect '--config-path followed by an option' 1 'needs a directory'
+run --config-path "$other"
+expect '--config-path alone' 1 'to open a session, use --session'
+rm -- "$other/new"
+
+
 # --- Completion candidates
 sample work
 run --complete 0 ''
@@ -289,6 +353,22 @@ run --complete 1 --disable '' -s work
 expect_equal 'complete: items to disable' "$output" $'Home\nMy: dir'
 run --complete 1 --completion ''
 expect_equal 'complete: shells' "$output" $'bash\nzsh'
+run --complete 0 ''
+expect 'complete: --config-path' 0 '--config-path'
+run --complete 3 --config-path "$other" -s ''
+expect_equal 'complete: sessions in --config-path' "$output" $'elsewhere\nwork'
+run --complete 1 --disable '' -s work --config-path "$other"
+expect_equal 'complete: items in a later --config-path' "$output" \
+  $'Elsewhere\nMy: dir'
+mkdir -p "$HOME/more"
+cp "$other/elsewhere" "$HOME/more/tilde"
+# shellcheck disable=SC2088 # as typed, not expanded
+for directory in '~/more' '$HOME/more/'; do
+  run --complete 3 --config-path "$directory" -s ''
+  expect_equal "complete: sessions in $directory" "$output" tilde
+done
+run --complete 2 --config-path "$other" ''
+expect 'complete: options after --config-path' 0 '--session'
 run --completion fish
 expect 'unsupported shell' 1 'unsupported shell: fish'
 
@@ -302,6 +382,19 @@ output="$(
   printf '%s\n' "${COMPREPLY[@]}"
 )"
 expect_equal 'bash completion escapes titles' "$output" 'My\:\ dir'
+
+output="$(
+  # shellcheck disable=SC1090
+  source <("$script" --completion bash)
+  # shellcheck disable=SC2088 # as typed, not expanded
+  COMP_WORDS=(re-open-term.sh --config-path '~/mo')
+  # shellcheck disable=SC2034
+  COMP_CWORD=2
+  _re_open_term
+  printf '%s\n' "${COMPREPLY[@]}"
+)"
+# shellcheck disable=SC2088
+expect_equal 'bash completes directories' "$output" '~/more'
 
 if command -v zsh >/dev/null; then
   output="$(zsh -f -c '
@@ -333,6 +426,13 @@ if command -v tmux >/dev/null; then
   expect_equal 'complete: running sessions before --kill-byobu' "$output" work
   run --complete 2 --kill-byobu -s ''
   expect_equal 'complete: running sessions after -s' "$output" work
+
+  run --config-path "$other" --byobu -s work
+  expect 'same name in another directory: attach' 0 'already exists. Attaching'
+  run --config-path "$other" --byobu -s elsewhere
+  expect_equal '--config-path --byobu' \
+    "$(tmux list-windows -t '=elsewhere' -F '#W')" $'Elsewhere\nMy: dir'
+  run --kill-byobu -s elsewhere
 
   run --kill-byobu
   expect '--kill-byobu outside Byobu' 1 'needs a session name'

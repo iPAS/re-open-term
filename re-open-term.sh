@@ -1,9 +1,11 @@
 #!/bin/bash
 
+# The default location, changed by --config-path.
 # Session files are named SESSION. Their backups are hidden files in the same
 # directory, named .SESSION.bak, which --list does not show.
 config_dir="${HOME}/.re-open-term"
 
+config_path_given=false
 session_name=''
 session_name_given=false
 list_sessions=false
@@ -27,12 +29,17 @@ Usage: $name --session SESSION
        $name --completion bash|zsh
        $name --help
 
+With any of these: --config-path DIRECTORY
+
 Open the tabs of a session, or manage its items.
 An item is one (title, destination, command) entry of a session.
 
   -s, --session SESSION
                   The session to use. Without another option, open it in
                   GNOME Terminal tabs
+  --config-path DIRECTORY
+                  Use the session files in DIRECTORY, which must exist,
+                  instead of ~/.re-open-term
   --byobu         Open the session in Byobu instead of GNOME Terminal tabs
   --kill-byobu    Kill the Byobu session, including all programs running in it.
                   Without --session, kill the one this command is run from
@@ -444,6 +451,17 @@ print_candidates() {
   shift
   local -a words=("$@")
 
+  # Look for the session files in the directory of --config-path, which may
+  # also be typed later. The shell has not expanded these words.
+  for index in "${!words[@]}"; do
+    if [[ "${words[index]}" == --config-path ]] &&
+      (( index + 1 != current && index + 1 < ${#words[@]} )); then
+      config_dir="${words[index + 1]}"
+      [[ "$config_dir" =~ ^~(/|$) ]] && config_dir="${HOME}${config_dir:1}"
+      config_dir="${config_dir/#'$HOME/'/"$HOME/"}"
+    fi
+  done
+
   for index in "${!words[@]}"; do
     word="${words[index]}"
 
@@ -463,6 +481,9 @@ print_candidates() {
         -s | --session)
           pending=session
           ;;
+        --config-path)
+          pending=config-path
+          ;;
         -h | --*)
           action="${word#--}"
           ;;
@@ -473,6 +494,10 @@ print_candidates() {
   case "$pending" in
     completion)
       printf '%s\n' bash zsh
+      return
+      ;;
+    config-path)
+      # Completed by the shell itself
       return
       ;;
     session)
@@ -500,10 +525,11 @@ print_candidates() {
 
   # The options that are still possible, also before a - is typed
   if [[ -z "$action" && -n "$session" ]]; then
-    printf '%s\n' --byobu --kill-byobu --check --items --enable --disable
+    printf '%s\n' --byobu --kill-byobu --check --items --enable --disable \
+      --config-path
   elif [[ -z "$action" ]]; then
     printf '%s\n' --session --byobu --kill-byobu --list --check --items --enable \
-      --disable --completion --help
+      --disable --config-path --completion --help
   fi
 
   if [[ -z "$session" ]]; then
@@ -535,6 +561,12 @@ _re_open_term() {
   current="${current//[\"\'\\]/}"
 
   COMPREPLY=()
+  if [[ "${COMP_WORDS[COMP_CWORD - 1]}" == --config-path ]]; then
+    compopt -o filenames 2>/dev/null
+    mapfile -t COMPREPLY < <(compgen -d -- "$current")
+    return
+  fi
+
   while IFS= read -r candidate; do
     [[ "$candidate" == "$current"* ]] || continue
     case "$quote" in
@@ -562,6 +594,11 @@ EOF
 _re_open_term() {
   local script=@SCRIPT@
   local -a arguments candidates
+
+  if [[ "${words[CURRENT-1]}" == --config-path ]]; then
+    _files -/
+    return
+  fi
 
   arguments=("${(@Q)words[2,-1]}")
   candidates=("${(@f)$("$script" --complete "$((CURRENT - 2))" "${arguments[@]}" 2>/dev/null)}")
@@ -629,6 +666,15 @@ while (( $# > 0 )); do
       shift
       ;;
 
+    --config-path)
+      if [[ -z "${1:-}" || "$1" == -* ]]; then
+        fail_usage '--config-path needs a directory'
+      fi
+      config_dir="$1"
+      config_path_given=true
+      shift
+      ;;
+
     --list)
       list_sessions=true
       ;;
@@ -667,6 +713,23 @@ while (( $# > 0 )); do
       ;;
   esac
 done
+
+
+# A missing directory may be a mistyped path, so never create it
+if [[ "$config_path_given" == true ]]; then
+  [[ -d "$config_dir" ]] ||
+    fail "the config path is not an existing directory: $config_dir"
+  [[ -r "$config_dir" && -x "$config_dir" ]] ||
+    fail "the config path cannot be read: $config_dir"
+  [[ "$config_dir" == / ]] || config_dir="${config_dir%/}"
+fi
+
+
+# --config-path alone does not say what to do
+if [[ -z "$item_action" && "$list_sessions" == false &&
+  "$use_byobu" == false && "$session_name_given" == false ]]; then
+  fail_usage 'to open a session, use --session SESSION'
+fi
 
 
 if [[ -n "$item_action" ]] &&

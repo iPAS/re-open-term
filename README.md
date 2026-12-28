@@ -39,7 +39,7 @@ cp -n examples/default ~/.re-open-term/default
 
 ### Tab completion
 
-It completes options, session names and item titles.
+It completes options, session names, item titles and directories.
 For Bash, add this line to `~/.bashrc`:
 
 ```bash
@@ -66,6 +66,9 @@ source <(re-open-term.sh --completion zsh)
 | `re-open-term.sh --disable ITEM [-s SESSION]` | Disable an item |
 | `re-open-term.sh --completion bash\|zsh` | Print the completion code |
 | `re-open-term.sh --help` | Show the help |
+
+Add `--config-path DIRECTORY` to any of these
+    to use the session files in another directory.
 
 - `ITEM` is the number shown by `--items`, or an exact title.
 - `-s` is short for `--session`.
@@ -116,6 +119,21 @@ commands=(
 > Only open session files that you trust.
 > `--check`, `--items`, `--enable` and `--disable` read the file as text
 > and do not run it.
+
+### Another location
+
+`--config-path` replaces `~/.re-open-term` for one command:
+
+```bash
+re-open-term.sh --config-path ~/work/sessions --list
+re-open-term.sh --config-path ~/work/sessions --session project
+```
+
+- The directory must exist. It is never created.
+- Backups are kept in the same directory as the session file.
+- Byobu knows its sessions only by name.
+    If two directories have a session with the same name,
+    `--byobu` attaches to the one that is already running.
 
 ## Tab titles
 
