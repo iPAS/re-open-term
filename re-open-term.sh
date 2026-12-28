@@ -466,9 +466,6 @@ print_candidates() {
         -h | --*)
           action="${word#--}"
           ;;
-        *)
-          session="$word"
-          ;;
       esac
     fi
   done
@@ -491,8 +488,10 @@ print_candidates() {
       ;;
     enable | disable)
       # The session may also be typed after the item
-      for word in "${words[@]:current + 1}"; do
-        [[ -z "$word" || "$word" == -* ]] || session="$word"
+      for (( index = current + 1; index < ${#words[@]} - 1; index++ )); do
+        case "${words[index]}" in
+          -s | --session) session="${words[index + 1]}" ;;
+        esac
       done
       print_item_candidates "$pending" ${session:+"$session"}
       return
@@ -509,11 +508,8 @@ print_candidates() {
 
   if [[ -z "$session" ]]; then
     case "$action" in
-      byobu | check | items | enable | disable)
-        print_session_names
-        ;;
-      kill-byobu)
-        print_byobu_session_names
+      byobu | kill-byobu | check | items | enable | disable)
+        printf '%s\n' --session
         ;;
     esac
   fi

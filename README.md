@@ -13,7 +13,7 @@ $ re-open-term.sh --items
   2  [on]   Temporary files  /tmp  | ls -la
   3  [on]   System logs      /var/log  | df -h
   4  [off]  Root             /
-$ re-open-term.sh --session default  # open the enabled items as tabs
+$ re-open-term.sh --session default    # open the enabled items as tabs
 $ re-open-term.sh --byobu -s default   # or as Byobu windows
 ```
 

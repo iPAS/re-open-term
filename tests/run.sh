@@ -264,8 +264,12 @@ run --complete 0 ''
 expect 'complete: options' 0 '--kill-byobu'
 expect_equal 'complete: no session names without an option' \
   "$(grep -x work <<<"$output")" ''
-run --complete 1 --byobu ''
-expect 'complete: sessions after --byobu' 0 $'\nwork'
+for option in --byobu --kill-byobu --check --items '--enable Off'; do
+  # shellcheck disable=SC2086 # split into option and item
+  set -- $option
+  run --complete "$#" "$@" ''
+  expect_equal "complete: --session after $option" "$output" --session
+done
 run --complete 0 ''
 expect 'complete: --session' 0 '--session'
 for option in -s --session; do
@@ -279,9 +283,9 @@ run --complete 3 -s work --enable ''
 expect_equal 'complete: items after the session' "$output" Off
 run --complete 1 --enable '' -s work
 expect_equal 'complete: items before the session' "$output" Off
-run --complete 1 --enable '' work
+run --complete 1 --enable '' --session work
 expect_equal 'complete: items to enable' "$output" Off
-run --complete 1 --disable '' work
+run --complete 1 --disable '' -s work
 expect_equal 'complete: items to disable' "$output" $'Home\nMy: dir'
 run --complete 1 --completion ''
 expect_equal 'complete: shells' "$output" $'bash\nzsh'
@@ -291,7 +295,7 @@ expect 'unsupported shell' 1 'unsupported shell: fish'
 output="$(
   # shellcheck disable=SC1090
   source <("$script" --completion bash)
-  COMP_WORDS=(re-open-term.sh --disable My work)
+  COMP_WORDS=(re-open-term.sh --disable My -s work)
   # shellcheck disable=SC2034
   COMP_CWORD=2
   _re_open_term
@@ -304,7 +308,7 @@ if command -v zsh >/dev/null; then
     compdef() { }
     compadd() { print -rl -- "${(@P)2}" }
     source <("$1" --completion zsh)
-    words=(re-open-term.sh --disable "" work)
+    words=(re-open-term.sh --disable "" -s work)
     CURRENT=3
     _re_open_term
   ' zsh "$script" 2>&1)"
@@ -325,8 +329,8 @@ if command -v tmux >/dev/null; then
     "$(tmux show-options -v -t '=work:' set-titles-string)" '#S'
   run --byobu -s work
   expect 'attach to a running session' 0 'already exists. Attaching'
-  run --complete 1 --kill-byobu ''
-  expect_equal 'complete: running sessions' "$output" work
+  run --complete 1 -s '' --kill-byobu
+  expect_equal 'complete: running sessions before --kill-byobu' "$output" work
   run --complete 2 --kill-byobu -s ''
   expect_equal 'complete: running sessions after -s' "$output" work
 
