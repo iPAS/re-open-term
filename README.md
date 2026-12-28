@@ -63,6 +63,7 @@ source <(re-open-term.sh --completion zsh)
 | `re-open-term.sh --create SESSION` | Create a session file without items |
 | `re-open-term.sh --check [-s SESSION]` | Check the session file for problems, without running it |
 | `re-open-term.sh --items [-s SESSION]` | List the items, including disabled ones |
+| `re-open-term.sh --add TITLE,DESTINATION[,COMMAND] [-s SESSION]` | Add an item at the end |
 | `re-open-term.sh --enable ITEM [-s SESSION]` | Enable an item |
 | `re-open-term.sh --disable ITEM [-s SESSION]` | Disable an item |
 | `re-open-term.sh --completion bash\|zsh` | Print the completion code |
@@ -77,6 +78,11 @@ Add `--config-path DIRECTORY` to any of these
 - Where `[-s SESSION]` is omitted, the session is `default`.
     The exception is `--kill-byobu`,
     which then kills the Byobu session it is run from.
+- `--add` splits its value at the first two commas,
+    so only `COMMAND` may contain commas.
+    Quote the value if it contains spaces:
+    `--add 'Project,~/project,git status'`.
+    The destination must exist.
 - `--create` needs an existing directory, and never changes an existing file.
 - Opening a session that does not exist offers to create its file,
     with a few sample items.
@@ -113,7 +119,8 @@ commands=(
 - Write one entry per line.
 - A disabled item has a leading `#` on its row in every array.
     `--enable` and `--disable` edit these for you.
-    They first copy the file to `~/.re-open-term/.SESSION.bak`,
+- `--add`, `--enable` and `--disable` first copy the file
+    to `~/.re-open-term/.SESSION.bak`,
     replacing the previous backup.
 - After its command ends, a tab stays open with a shell.
 

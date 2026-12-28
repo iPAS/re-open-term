@@ -25,6 +25,7 @@ Usage: $name --session SESSION
        $name --create SESSION
        $name --check [--session SESSION]
        $name --items [--session SESSION]
+       $name --add TITLE,DESTINATION[,COMMAND] [--session SESSION]
        $name --enable ITEM [--session SESSION]
        $name --disable ITEM [--session SESSION]
        $name --completion bash|zsh
@@ -49,6 +50,8 @@ An item is one (title, destination, command) entry of a session.
                   Create a session file without items. Its directory must exist
   --check         Check the session file for problems, without running it
   --items         List the items of a session, including disabled ones
+  --add TITLE,DESTINATION[,COMMAND]
+                  Add an item at the end. Only COMMAND may contain commas
   --enable ITEM   Enable an item (remove the leading #)
   --disable ITEM  Disable an item (insert a leading #)
   --completion SHELL
@@ -79,7 +82,7 @@ fail_usage() {
 
 set_item_action() {
   if [[ -n "$item_action" ]]; then
-    fail_usage 'only one of --create, --check, --items, --enable, --disable and --kill-byobu can be used'
+    fail_usage 'only one of --create, --check, --items, --add, --enable, --disable and --kill-byobu can be used'
   fi
   item_action="$1"
 }
@@ -106,6 +109,9 @@ word_regex="(\"([^\"\\\\]|\\\\.)*\"|'[^']*'|[^][:space:]\"'#();&|<>[])+"
 entry_regex="^[[:space:]]*(${word_regex})[[:space:]]*(#.*)?\$"
 
 config_lines=()
+
+# The line index in config_lines where each defined array is closed
+declare -A array_ends=()
 
 # Per row: line index in config_lines, whether it is enabled, and its value
 title_lines=()        title_states=()        title_values=()
@@ -169,6 +175,7 @@ load_items() {
         [[ -z "${seen[${BASH_REMATCH[1]}]:-}" ]] ||
           fail "${BASH_REMATCH[1]} is defined more than once in $config_file"
         seen[${BASH_REMATCH[1]}]=1
+        array_ends[${BASH_REMATCH[1]}]="$index"
         continue
       elif [[ "$line" =~ $other_regex ]]; then
         fail "line $((index + 1)) of $config_file: ${BASH_REMATCH[1]} must have one entry per line"
@@ -183,6 +190,7 @@ load_items() {
     fi
 
     if [[ "$line" =~ $end_regex ]]; then
+      array_ends[$array]="$index"
       array=''
       continue
     fi
@@ -258,6 +266,18 @@ list_items() {
 }
 
 
+# Print why a directory cannot be used, or nothing if it is fine
+directory_problem() {
+  if [[ ! -e "$1" ]]; then
+    printf 'destination does not exist: %s' "$1"
+  elif [[ ! -d "$1" ]]; then
+    printf 'destination is not a directory: %s' "$1"
+  elif [[ ! -x "$1" ]]; then
+    printf 'destination cannot be entered: %s' "$1"
+  fi
+}
+
+
 # Print why a destination cannot be used, or nothing if it is fine.
 # Return 1 if that cannot be determined without running the session file.
 # Usage: destination_problem ROW
@@ -273,13 +293,8 @@ destination_problem() {
   if [[ "$directory" == *[\$\`]* ]]; then
     printf 'cannot check the destination: %s' "$directory"
     return 1
-  elif [[ ! -e "$directory" ]]; then
-    printf 'destination does not exist: %s' "$directory"
-  elif [[ ! -d "$directory" ]]; then
-    printf 'destination is not a directory: %s' "$directory"
-  elif [[ ! -x "$directory" ]]; then
-    printf 'destination cannot be entered: %s' "$directory"
   fi
+  directory_problem "$directory"
 }
 
 
@@ -365,10 +380,122 @@ find_item() {
 }
 
 
+# Write config_lines to the session file, after copying it to the backup
+write_config() {
+  local backup_file="${config_dir}/.${session_name}.bak"
+
+  cp -- "$config_file" "$backup_file" ||
+    fail "cannot create the backup $backup_file; nothing was changed"
+  # Write in place, to keep symbolic links and file permissions
+  printf '%s' "${config_lines[@]}" >"$config_file" ||
+    fail "cannot write $config_file; the previous version is in $backup_file"
+}
+
+
+# Print text as one shell word that entry_regex accepts
+quote_word() {
+  local text="$1"
+
+  if [[ "$text" != *\'* ]]; then
+    printf "'%s'" "$text"
+  elif [[ "$text" != *[\\\"\$\`]* ]]; then
+    printf '"%s"' "$text"
+  else
+    printf "'%s'" "${text//\'/\'\"\'\"\'}"
+  fi
+}
+
+
+# Usage: append_row ARRAY ROW
+append_row() {
+  local index="${array_ends[$1]}"
+  local line="${config_lines[index]}"
+
+  # An array such as titles=() is opened and closed on the same line
+  if [[ "$line" =~ ^([[:space:]]*[a-z]+=\()[[:space:]]*(\).*)$ ]]; then
+    config_lines[index]="${BASH_REMATCH[1]}"$'\n'"$2"$'\n'"${BASH_REMATCH[2]}"
+  else
+    config_lines[index]="$2"$'\n'"$line"
+  fi
+}
+
+
+# Add the item in item_selector: TITLE,DESTINATION[,COMMAND]
+add_item() {
+  local title destination command='' directory prefix rest problem
+  local destination_word command_word index indent='  ' text
+
+  [[ "$item_selector" != *$'\n'* ]] || fail 'an item must be a single line'
+  [[ "$item_selector" == *,* ]] ||
+    fail_usage '--add needs TITLE,DESTINATION or TITLE,DESTINATION,COMMAND'
+  title="${item_selector%%,*}"
+  destination="${item_selector#*,}"
+  if [[ "$destination" == *,* ]]; then
+    command="${destination#*,}"
+    destination="${destination%%,*}"
+  fi
+  [[ -n "$title" ]] || fail 'the title is empty'
+  [[ -n "$destination" ]] || fail 'the destination is empty'
+
+  # The shell does not expand these inside a word such as Title,~/directory
+  directory="$destination"
+  destination_word="$(quote_word "$destination")"
+  for prefix in '~' '$HOME' '${HOME}'; do
+    if [[ "$destination" == "$prefix" || "$destination" == "$prefix/"* ]]; then
+      rest="${destination#"$prefix"}"
+      directory="${HOME}${rest}"
+      if [[ "$rest" == *[\\\"\$\`]* ]]; then
+        destination_word='"${HOME}"'"$(quote_word "$rest")"
+      else
+        destination_word='"${HOME}'"$rest"'"'
+      fi
+      break
+    fi
+  done
+
+  # Refuse what --check reports as an error
+  problem="$(directory_problem "$directory")"
+  [[ -z "$problem" ]] || fail "$problem"
+  bash -n -c "$command" 2>/dev/null || fail "invalid command: $command"
+  [[ -n "${array_ends[titles]:-}" && -n "${array_ends[destinations]:-}" ]] ||
+    fail "titles and destinations are not defined in $config_file"
+
+  for index in "${!title_values[@]}"; do
+    if [[ "${title_values[index]}" == "$title" ]]; then
+      printf 'Warning: item %d has the same title: %s\n' \
+        "$((index + 1))" "$title" >&2
+    fi
+    # Follow the indentation of the last enabled item
+    if [[ "${title_states[index]}" == on ]]; then
+      [[ "${config_lines[title_lines[index]]}" =~ ^[[:space:]]* ]]
+      indent="${BASH_REMATCH[0]}"
+    fi
+  done
+
+  append_row titles "$indent$(quote_word "$title")"
+  append_row destinations "$indent$destination_word"
+  command_word="$(quote_word "$command")"
+  if [[ -n "${array_ends[commands]:-}" ]]; then
+    append_row commands "$indent$command_word"
+  elif [[ -n "$command" ]]; then
+    # Define commands, with an empty one for each of the existing items
+    text=$'\ncommands=(\n'
+    [[ "${config_lines[-1]}" == *$'\n' ]] || text=$'\n'"$text"
+    for index in "${!title_states[@]}"; do
+      [[ "${title_states[index]}" == on ]] || text+='#'
+      text+="$indent''"$'\n'
+    done
+    config_lines+=("$text$indent$command_word"$'\n)\n')
+  fi
+
+  write_config
+  printf "Item %d (%s) is added.\n" "$((${#title_lines[@]} + 1))" "$title"
+}
+
+
 # Usage: change_item on|off
 change_item() {
   local state="$1" word=enabled line line_index indent
-  local backup_file="${config_dir}/.${session_name}.bak"
   [[ "$state" == on ]] || word=disabled
 
   if [[ "${title_states[item_index]}" == "$state" ]]; then
@@ -394,12 +521,7 @@ change_item() {
     config_lines[line_index]="$line"
   done
 
-  cp -- "$config_file" "$backup_file" ||
-    fail "cannot create the backup $backup_file; nothing was changed"
-  # Write in place, to keep symbolic links and file permissions
-  printf '%s' "${config_lines[@]}" >"$config_file" ||
-    fail "cannot write $config_file; the previous version is in $backup_file"
-
+  write_config
   printf "Item %d (%s) is now %s.\n" \
     "$((item_index + 1))" "${title_values[item_index]}" "$word"
 }
@@ -714,6 +836,15 @@ while (( $# > 0 )); do
       set_item_action "${argument#--}"
       ;;
 
+    --add)
+      set_item_action add
+      if [[ -z "${1:-}" || "$1" == --* || "$1" == -s ]]; then
+        fail_usage '--add needs TITLE,DESTINATION or TITLE,DESTINATION,COMMAND'
+      fi
+      item_selector="$1"
+      shift
+      ;;
+
     --enable | --disable)
       set_item_action "${argument#--}"
       if [[ -z "${1:-}" || "$1" == --* || "$1" == -s ]]; then
@@ -861,6 +992,8 @@ if [[ -n "$item_action" ]]; then
 
   if [[ "$item_action" == items ]]; then
     list_items
+  elif [[ "$item_action" == add ]]; then
+    add_item
   else
     find_item
     if [[ "$item_action" == enable ]]; then

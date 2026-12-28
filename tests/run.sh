@@ -208,6 +208,86 @@ expect_equal '--create does not create the directory' \
 run --config-path "$work/no dir" --create a
 expect 'the suggested directory is quoted' 1 "mkdir -p $work/no\\ dir"
 
+# --- Add
+# Usage: values SESSION; print the arrays of the session file as Bash sees them
+values() (
+  # shellcheck source=/dev/null
+  source "$sessions/$1"
+  printf '<%s>' "${titles[@]}" -- "${destinations[@]}" -- "${commands[@]}"
+)
+
+run --create added
+run --add 'First,~/a dir,echo a, b' -s added
+expect '--add to an empty session' 0 'Item 1 (First) is added.'
+expect_equal '--add stores ~ as HOME' \
+  "$(grep -c '^  "${HOME}/a dir"$' "$sessions/added")" 1
+run --add 'Second,/tmp' -s added
+expect '--add without a command' 0 'Item 2 (Second) is added.'
+expect_equal 'the added values' "$(values added)" \
+  "<First><Second><--><$HOME/a dir></tmp><--><echo a, b><>"
+expect_equal '--add keeps a backup' \
+  "$(grep -c Second "$sessions/.added.bak")" 0
+
+mkdir -p "$HOME/it's \$5"
+# shellcheck disable=SC1003 # a backslash at the end is intended
+tricky=("it's" 'say "hi" $x \' "it's \"\$x\"" '`id`' '# not a comment' '~')
+for title in "${tricky[@]}"; do
+  run --create tricky
+  run --add "$title,~/it's \$5,: '\$x' \"a\"" -s tricky
+  expect "--add: $title" 0 "Item 1 ($title) is added."
+  expect_equal "--add stores exactly: $title" "$(values tricky)" \
+    "<$title><--><$HOME/it's \$5><--><: '\$x' \"a\">"
+  before="$(<"$sessions/tricky")"
+  run --disable "$title" -s tricky
+  run --items -s tricky
+  expect "the added item can be disabled: $title" 0 "[off]  $title"
+  run --enable 1 -s tricky
+  expect_equal "and enabled: $title" "$(<"$sessions/tricky")" "$before"
+  rm -- "$sessions/tricky"
+done
+for directory in '$HOME' '${HOME}/a dir' '~' .; do
+  run --add "Home,$directory" -s added
+  expect "--add with $directory" 0 'is added'
+done
+expect '--add warns about a used title' 0 'Warning: item 3 has the same title'
+
+before="$(<"$sessions/added")"
+for value in 'X,/nonexistent' "X,$script" 'X,/tmp,if' "X,/tmp,: '" 'X,' ',/tmp' 'X' \
+  $'X\nY,/tmp' 'X,$OTHER/x'; do
+  run --add "$value" -s added
+  expect "--add refuses: $value" 1 'Error: '
+done
+expect_equal 'a refused item changes nothing' "$(<"$sessions/added")" "$before"
+run --add
+expect '--add without a value' 1 '--add needs TITLE'
+run --add -s added
+expect '--add followed by -s' 1 '--add needs TITLE'
+run --add 'X,/tmp' -s nowhere
+expect '--add to a missing session' 1 "session 'nowhere' does not exist"
+
+# titles=() on one line, and no commands
+printf 'titles=()\ndestinations=( ) # none\n' >"$sessions/added"
+run --add 'A,/tmp' -s added
+expect_equal '--add to one-line arrays' "$(<"$sessions/added")" \
+  $'titles=(\n  \'A\'\n)\ndestinations=(\n  \'/tmp\'\n) # none'
+run --add 'B,/' -s added
+run --disable A -s added
+run --add 'C,/,ls' -s added
+expect '--add defines commands' 0 'Item 3 (C) is added.'
+expect_equal 'commands match the items' "$(values added)" \
+  '<B><C><--></></><--><><ls>'
+run --items -s added
+expect 'the disabled item stays disabled' 0 '  1  [off]  A'
+printf 'titles=(\n\t"A"\n)\ndestinations=(\n\t"/"\n)' >"$sessions/added"
+run --add 'B,/,ls' -s added
+expect_equal '--add without a final newline, with tabs' \
+  "$(<"$sessions/added")" \
+  $'titles=(\n\t"A"\n\t\'B\'\n)\ndestinations=(\n\t"/"\n\t\'/\'\n)\n\ncommands=(\n\t\'\'\n\t\'ls\'\n)'
+: >"$sessions/added"
+run --add 'A,/' -s added
+expect '--add without arrays' 1 'titles and destinations are not defined'
+rm -- "$sessions/added"
+
 # --- Check
 run --check -s work
 expect '--check: disabled problem is a warning' 0 'errors: 0, warnings: 1'
@@ -325,6 +405,10 @@ expect 'relative --config-path' 0 'Elsewhere'
 
 run --config-path "$other" --create made
 expect '--config-path --create' 0 "Created: $other/made"
+rm -- "$other/made"
+run --config-path "$other" --create made
+run --config-path "$other" --add 'A,/' -s made
+expect '--config-path --add' 0 'Item 1 (A) is added.'
 rm -- "$other/made"
 run --config-path "$other" --disable 1 -s work
 expect '--config-path --disable' 0 'Item 1 (Elsewhere) is now disabled.'
