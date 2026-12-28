@@ -6,7 +6,6 @@ config_dir="${HOME}/.re-open-term"
 
 session_name=''
 session_name_given=false
-session_option_given=false
 list_sessions=false
 use_byobu=false
 item_action=''
@@ -18,13 +17,13 @@ usage() {
 
   cat <<EOF
 Usage: $name --session SESSION
-       $name --byobu [SESSION]
-       $name --kill-byobu [SESSION]
+       $name --byobu [--session SESSION]
+       $name --kill-byobu [--session SESSION]
        $name --list
-       $name --check [SESSION]
-       $name --items [SESSION]
-       $name --enable ITEM [SESSION]
-       $name --disable ITEM [SESSION]
+       $name --check [--session SESSION]
+       $name --items [--session SESSION]
+       $name --enable ITEM [--session SESSION]
+       $name --disable ITEM [--session SESSION]
        $name --completion bash|zsh
        $name --help
 
@@ -32,11 +31,11 @@ Open the tabs of a session, or manage its items.
 An item is one (title, destination, command) entry of a session.
 
   -s, --session SESSION
-                  Open the session in GNOME Terminal tabs. With another
-                  option, only name the session: --byobu -s SESSION
+                  The session to use. Without another option, open it in
+                  GNOME Terminal tabs
   --byobu         Open the session in Byobu instead of GNOME Terminal tabs
   --kill-byobu    Kill the Byobu session, including all programs running in it.
-                  Without SESSION, kill the one this command is run from
+                  Without --session, kill the one this command is run from
   --list          List the existing sessions
   --check         Check the session file for problems, without running it
   --items         List the items of a session, including disabled ones
@@ -48,7 +47,7 @@ An item is one (title, destination, command) entry of a session.
   -h, --help      Show this help
 
 ITEM is the number shown by --items, or an exact title.
-Where [SESSION] is omitted, it is 'default', except for --kill-byobu.
+Where --session is optional, the default is 'default', except for --kill-byobu.
 Session files: ${config_dir}/SESSION
 Before each change, the file is copied to: ${config_dir}/.SESSION.bak
 EOF
@@ -73,15 +72,6 @@ set_item_action() {
     fail_usage 'only one of --check, --items, --enable, --disable and --kill-byobu can be used'
   fi
   item_action="$1"
-}
-
-
-set_session_name() {
-  if [[ "$session_name_given" == true ]]; then
-    fail_usage "multiple session names were specified: $session_name and $1"
-  fi
-  session_name="$1"
-  session_name_given=true
 }
 
 
@@ -635,8 +625,11 @@ while (( $# > 0 )); do
       if (( $# == 0 )) || [[ "$1" == -* ]]; then
         fail_usage "$argument needs a session name"
       fi
-      set_session_name "$1"
-      session_option_given=true
+      if [[ "$session_name_given" == true ]]; then
+        fail_usage "multiple session names were specified: $session_name and $1"
+      fi
+      session_name="$1"
+      session_name_given=true
       shift
       ;;
 
@@ -660,7 +653,7 @@ while (( $# > 0 )); do
 
     --enable | --disable)
       set_item_action "${argument#--}"
-      if [[ -z "${1:-}" || "$1" == --* ]]; then
+      if [[ -z "${1:-}" || "$1" == --* || "$1" == -s ]]; then
         fail_usage "$argument needs an item number or title"
       fi
       item_selector="$1"
@@ -672,7 +665,9 @@ while (( $# > 0 )); do
       ;;
 
     *)
-      set_session_name "$argument"
+      # Never take a stray word as a session name
+      printf -v quoted_name '%q' "$argument"
+      fail "unexpected argument: $quoted_name (to name a session, use: --session $quoted_name)"
       ;;
   esac
 done
@@ -681,14 +676,6 @@ done
 if [[ -n "$item_action" ]] &&
   [[ "$list_sessions" == true || "$use_byobu" == true ]]; then
   fail_usage "--$item_action cannot be combined with --list or --byobu"
-fi
-
-
-# Opening a session needs an explicit option, so that a stray word does not
-if [[ -z "$item_action" && "$list_sessions" == false &&
-  "$use_byobu" == false && "$session_option_given" == false ]]; then
-  printf -v quoted_name '%q' "$session_name"
-  fail "to open a session, use: ${0##*/} --session $quoted_name"
 fi
 
 

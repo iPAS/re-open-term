@@ -103,12 +103,8 @@ run --help
 expect '--help' 0 'Usage: re-open-term.sh'
 run --nope
 expect 'unknown option' 1 'unknown option: --nope'
-run a b
-expect 'two sessions' 1 'multiple session names'
 run -s a --session b
 expect 'two --session options' 1 'multiple session names'
-run --items a -s b
-expect 'session given in both ways' 1 'multiple session names'
 run --session
 expect '--session without a name' 1 '--session needs a session name'
 run -s --byobu
@@ -121,9 +117,11 @@ run --items --byobu
 expect 'action with --byobu' 1 'cannot be combined'
 run --enable
 expect '--enable without an item' 1 'needs an item'
-run --items ../x
+run --enable -s work
+expect '--enable followed by -s' 1 'needs an item'
+run --items -s ../x
 expect 'session name with a slash' 1 'invalid session name'
-run --items .hidden
+run --items -s .hidden
 expect 'hidden session name' 1 'invalid session name'
 run --list
 expect 'no sessions' 0 'No sessions found.'
@@ -134,7 +132,7 @@ expect 'missing default session' 1 "session 'default' does not exist"
 sample work
 run --list
 expect_equal '--list' "$output" work
-run --items work
+run --items -s work
 expect '--items: enabled' 0 '  2  [on]   My: dir'
 expect '--items: disabled' 0 '  3  [off]  Off'
 expect '--items: command' 0 '| echo "hi"'
@@ -145,41 +143,41 @@ run --session work --items
 expect '--session SESSION --items' 0 '  2  [on]   My: dir'
 
 original="$(<"$sessions/work")"
-run --disable 'My: dir' work
+run --disable 'My: dir' -s work
 expect '--disable by title' 0 'Item 2 (My: dir) is now disabled.'
 expect_equal 'three rows are commented' \
   "$(grep -c '^#  ' "$sessions/work")" 6
 expect_equal 'backup is the previous version' \
   "$(<"$sessions/.work.bak")" "$original"
-run --disable 2 work
+run --disable 2 -s work
 expect '--disable twice' 0 'already disabled'
 run --enable 2 -s work
 expect '--enable by number' 0 'Item 2 (My: dir) is now enabled.'
 expect_equal 'enable restores the file' "$(<"$sessions/work")" "$original"
-run --enable 9 work
+run --enable 9 -s work
 expect 'item number out of range' 1 'no item number 9'
-run --enable Nothing work
+run --enable Nothing -s work
 expect 'unknown title' 1 "no item titled 'Nothing'"
 run --list
 expect_equal '--list hides backups' "$output" work
 
 # --- Check
-run --check work
+run --check -s work
 expect '--check: disabled problem is a warning' 0 'errors: 0, warnings: 1'
-run --enable Off work
-run --check work
+run --enable Off -s work
+run --check -s work
 expect '--check: enabled problem is an error' 1 \
   'Error: item 3 (Off): destination does not exist: /nonexistent'
 
 printf 'titles=(\n' >"$sessions/syntax"
-run --check syntax
+run --check -s syntax
 expect '--check: syntax error' 1 'invalid Bash syntax'
 
 printf 'touch "%s"\ntitles=(\n)\ndestinations=(\n)\n' "$work/ran" \
   >"$sessions/code"
-run --check code
+run --check -s code
 expect '--check: no items' 0 'no items are enabled'
-run --items code
+run --items -s code
 expect_equal 'the file is not executed' \
   "$([[ -e "$work/ran" ]] && echo yes || echo no)" no
 
@@ -194,7 +192,7 @@ commands=(
   'if'
 )
 SESSION
-run --check command
+run --check -s command
 expect '--check: invalid command' 1 'invalid command: if'
 
 mkdir -p "$sessions"
@@ -218,19 +216,27 @@ commands=(
   ''
 )
 SESSION
-for arguments in '--check' '--items' '--enable 1' '--disable 1' '--session'; do
+for arguments in '--check' '--items' '--enable 1' '--disable 1' ''; do
   # shellcheck disable=SC2086 # split into option and item
-  run $arguments uneven
-  expect "uneven commands: $arguments" 1 'different numbers of'
+  run $arguments -s uneven
+  expect "uneven commands: ${arguments:-open}" 1 'different numbers of'
 done
 
 # --- GNOME Terminal
 sample work
-run work
-expect 'a session name needs an option' 1 \
-  'to open a session, use: re-open-term.sh --session work'
+before="$(<"$sessions/work")"
+for arguments in '' '--byobu' '--kill-byobu' '--check' '--items' \
+  '--enable 3' '--disable 1' '--list' '-s work'; do
+  # shellcheck disable=SC2086 # split into option and item
+  run $arguments work
+  expect "a session name needs --session: ${arguments:-open}" 1 \
+    'unexpected argument: work (to name a session, use: --session work)'
+done
+run work --items
+expect 'a session name before the option' 1 'unexpected argument: work'
 run 'a b'
-expect 'the suggested command is quoted' 1 '--session a\ b'
+expect 'the suggested option is quoted' 1 '--session a\ b'
+expect_equal 'nothing was changed' "$(<"$sessions/work")" "$before"
 expect_equal 'nothing was opened' "$(cat "$STUB_LOG" 2>/dev/null)" ''
 run --session work
 expect 'open' 0 "Session file: $sessions/work"
@@ -249,7 +255,7 @@ expect 'creating a session can be declined' 0 'cancelled'
 output="$("$script" -s new 2>&1 <<<y)"
 status=$?
 expect 'create a session' 0 "Created: $sessions/new"
-run --items new
+run --items -s new
 expect 'the created session is valid' 0 '  3  [on]   Development'
 
 # --- Completion candidates
@@ -311,13 +317,13 @@ fi
 if command -v tmux >/dev/null; then
   sample work
   sample workshop
-  run --byobu work
+  run --byobu -s work
   expect 'open in Byobu' 0 'Creating Byobu session: work'
   expect_equal 'one window per enabled item' \
     "$(tmux list-windows -t '=work' -F '#W')" $'Home\nMy: dir'
   expect_equal 'the terminal title is the session name' \
     "$(tmux show-options -v -t '=work:' set-titles-string)" '#S'
-  run --byobu work
+  run --byobu -s work
   expect 'attach to a running session' 0 'already exists. Attaching'
   run --complete 1 --kill-byobu ''
   expect_equal 'complete: running sessions' "$output" work
@@ -326,9 +332,13 @@ if command -v tmux >/dev/null; then
 
   run --kill-byobu
   expect '--kill-byobu outside Byobu' 1 'needs a session name'
-  run --kill-byobu ''
+  run --kill-byobu -s ''
   expect '--kill-byobu with an empty name' 1 'the session name is empty'
-  run --kill-byobu wor
+  run --kill-byobu work
+  expect '--kill-byobu needs --session' 1 'unexpected argument: work'
+  expect_equal 'the session was not killed' \
+    "$(tmux list-sessions -F '#S')" work
+  run --kill-byobu -s wor
   expect '--kill-byobu needs the exact name' 1 "'wor' is not running"
 
   run --byobu -s workshop
