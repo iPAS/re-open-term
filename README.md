@@ -77,9 +77,10 @@ Add `--config-path DIRECTORY` to any of these
 - `ITEM` is the number shown by `--items`, or an exact title.
 - `-s` is short for `--session`.
 - A session name without `--session` or `-s` before it is an error.
-- Where `[-s SESSION]` is omitted, the session is `default`.
-    The exception is `--kill-byobu`,
-    which then kills the Byobu session it is run from.
+- Where `[-s SESSION]` is omitted,
+    the session is the Byobu session that the command is run from.
+    Outside Byobu, or if that has no session file, it is `default`.
+    `--kill-byobu` never uses `default`.
 - `--add` splits its value at the first two commas,
     so only `COMMAND` may contain commas.
     Quote the value if it contains spaces:
