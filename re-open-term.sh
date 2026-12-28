@@ -23,6 +23,7 @@ Usage: $name --session SESSION
        $name --kill-byobu [--session SESSION]
        $name --list
        $name --create SESSION
+       $name --destroy SESSION
        $name --check [--session SESSION]
        $name --items [--session SESSION]
        $name --add TITLE,DESTINATION[,COMMAND] [--session SESSION]
@@ -49,6 +50,9 @@ An item is one (title, destination, command) entry of a session.
   --list          List the existing sessions
   --create SESSION
                   Create a session file without items. Its directory must exist
+  --destroy SESSION
+                  Remove a session file, without asking. It is kept as the
+                  backup. A running Byobu session is not killed
   --check         Check the session file for problems, without running it
   --items         List the items of a session, including disabled ones
   --add TITLE,DESTINATION[,COMMAND]
@@ -84,7 +88,7 @@ fail_usage() {
 
 set_item_action() {
   if [[ -n "$item_action" ]]; then
-    fail_usage 'only one of --create, --check, --items, --add, --delete, --enable, --disable and --kill-byobu can be used'
+    fail_usage 'only one of --create, --destroy, --check, --items, --add, --delete, --enable, --disable and --kill-byobu can be used'
   fi
   item_action="$1"
 }
@@ -495,6 +499,33 @@ add_item() {
 }
 
 
+# Remove the session file, after copying it to the backup
+destroy_session() {
+  local backup_file="${config_dir}/.${session_name}.bak" file
+  local -a links=()
+
+  # Sessions that are links to this file, directly or not
+  for file in "${config_dir}"/*; do
+    [[ -L "$file" && "$file" != "$config_file" && "$file" -ef "$config_file" ]] &&
+      links+=("$file")
+  done
+
+  # Copy instead of move. If the session file is a link, moving it would make
+  # the backup a link too, and a later backup would overwrite its target.
+  cp -- "$config_file" "$backup_file" ||
+    fail "cannot create the backup $backup_file; nothing was changed"
+  rm -f -- "$config_file" || fail "cannot remove $config_file"
+  printf "Session '%s' is removed. The previous version is in %s\n" \
+    "$session_name" "$backup_file"
+
+  for file in "${links[@]}"; do
+    [[ -e "$file" ]] ||
+      printf "Warning: session '%s' was a link to it and no longer works\n" \
+        "${file##*/}" >&2
+  done
+}
+
+
 # Delete the item at item_index
 delete_item() {
   local line_index
@@ -819,10 +850,10 @@ while (( $# > 0 )); do
       shift
       ;;
 
-    --create)
-      set_item_action create
+    --create | --destroy)
+      set_item_action "${argument#--}"
       if (( $# == 0 )) || [[ "$1" == -* ]]; then
-        fail_usage '--create needs a session name'
+        fail_usage "$argument needs a session name"
       fi
       set_session_name "$1"
       shift
@@ -1005,6 +1036,9 @@ if [[ -n "$item_action" ]]; then
   if [[ "$item_action" == check ]]; then
     check_session
     exit
+  elif [[ "$item_action" == destroy ]]; then
+    destroy_session
+    exit 0
   fi
 
   load_items

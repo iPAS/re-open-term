@@ -61,6 +61,7 @@ source <(re-open-term.sh --completion zsh)
 | `re-open-term.sh --kill-byobu [-s SESSION]` | Kill the Byobu session and all programs running in it |
 | `re-open-term.sh --list` | List the sessions |
 | `re-open-term.sh --create SESSION` | Create a session file without items |
+| `re-open-term.sh --destroy SESSION` | Remove a session file |
 | `re-open-term.sh --check [-s SESSION]` | Check the session file for problems, without running it |
 | `re-open-term.sh --items [-s SESSION]` | List the items, including disabled ones |
 | `re-open-term.sh --add TITLE,DESTINATION[,COMMAND] [-s SESSION]` | Add an item at the end |
@@ -87,6 +88,10 @@ Add `--config-path DIRECTORY` to any of these
 - `--delete` does not ask for confirmation.
     The items after the deleted one get new numbers.
 - `--create` needs an existing directory, and never changes an existing file.
+- `--destroy` does not ask for confirmation.
+    The file is kept as `~/.re-open-term/.SESSION.bak`.
+    If the session file is a symbolic link, only the link is removed.
+    A running Byobu session is not killed; use `--kill-byobu` for that.
 - Opening a session that does not exist offers to create its file,
     with a few sample items.
 
@@ -122,7 +127,8 @@ commands=(
 - Write one entry per line.
 - A disabled item has a leading `#` on its row in every array.
     `--enable` and `--disable` edit these for you.
-- `--add`, `--delete`, `--enable` and `--disable` first copy the file
+- `--add`, `--delete`, `--enable`, `--disable` and `--destroy`
+    first copy the file
     to `~/.re-open-term/.SESSION.bak`,
     replacing the previous backup.
 - After its command ends, a tab stays open with a shell.

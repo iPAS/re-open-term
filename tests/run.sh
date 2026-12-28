@@ -331,6 +331,58 @@ expect_equal '--delete without commands' "$(<"$sessions/gone")" \
   $'titles=(\n#  "B"\n)\ndestinations=(\n#  "/tmp"\n)'
 rm -- "$sessions/gone"
 
+# --- Destroy
+sample doomed
+before="$(<"$sessions/doomed")"
+run --destroy doomed
+expect '--destroy' 0 \
+  "Session 'doomed' is removed. The previous version is in $sessions/.doomed.bak"
+expect_equal 'the session file is gone' \
+  "$([[ -e "$sessions/doomed" ]] && echo yes)" ''
+expect_equal '--destroy keeps a backup' "$(<"$sessions/.doomed.bak")" "$before"
+expect_equal 'other sessions are kept' "$("$script" --list)" work
+run --destroy doomed
+expect '--destroy a missing session' 1 "session 'doomed' does not exist"
+run --create doomed
+expect 'a destroyed session can be created again' 0 'Created:'
+
+# default -> alias -> doomed, and direct -> doomed
+ln -s doomed "$sessions/alias"
+ln -s alias "$sessions/default"
+ln -s doomed "$sessions/direct"
+before="$(<"$sessions/doomed")"
+run --destroy alias
+expect 'destroying a link breaks the links to it' 0 \
+  "Warning: session 'default' was a link to it"
+expect_equal 'links to the other file still work' \
+  "$(grep -c direct <<<"$output")" 0
+expect_equal 'the file behind the link is kept' \
+  "$(<"$sessions/doomed")" "$before"
+expect_equal 'the backup of a link is a file' \
+  "$([[ -L "$sessions/.alias.bak" ]] && echo link)" ''
+run --destroy doomed
+expect '--destroy warns about links' 0 \
+  "Warning: session 'direct' was a link to it"
+rm -- "$sessions/default" "$sessions/direct"
+
+run --destroy
+expect '--destroy without a session' 1 '--destroy needs a session name'
+run --destroy -s work
+expect '--destroy followed by -s' 1 '--destroy needs a session name'
+run --destroy ''
+expect '--destroy with an empty name' 1 'invalid session name'
+run --destroy ../.re-open-term/work
+expect '--destroy with a path' 1 'invalid session name'
+run --destroy .work.bak
+expect '--destroy a backup' 1 'invalid session name'
+run --destroy work -s other
+expect '--destroy with another session' 1 'multiple session names'
+run --destroy work --byobu
+expect '--destroy with --byobu' 1 'cannot be combined'
+run --destroy work --create work
+expect '--destroy with --create' 1 'only one of'
+expect_equal 'a refused --destroy removes nothing' "$("$script" --list)" work
+
 # --- Check
 run --check -s work
 expect '--check: disabled problem is a warning' 0 'errors: 0, warnings: 1'
@@ -454,7 +506,12 @@ run --config-path "$other" --add 'A,/' -s made
 expect '--config-path --add' 0 'Item 1 (A) is added.'
 run --config-path "$other" --delete A -s made
 expect '--config-path --delete' 0 "previous version is in $other/.made.bak"
-rm -- "$other/made"
+sample made
+run --config-path "$other" --destroy made
+expect '--config-path --destroy' 0 "previous version is in $other/.made.bak"
+expect_equal 'the same name in the default directory is kept' \
+  "$([[ -f "$sessions/made" && ! -e "$other/made" ]] && echo yes)" yes
+rm -- "$sessions/made"
 run --config-path "$other" --disable 1 -s work
 expect '--config-path --disable' 0 'Item 1 (Elsewhere) is now disabled.'
 expect_equal 'the backup is next to the session file' \
@@ -624,6 +681,10 @@ if command -v tmux >/dev/null; then
   run --config-path "$other" --byobu -s elsewhere
   expect_equal '--config-path --byobu' \
     "$(tmux list-windows -t '=elsewhere' -F '#W')" $'Elsewhere\nMy: dir'
+  run --config-path "$other" --destroy elsewhere
+  expect_equal '--destroy does not kill the Byobu session' \
+    "$(tmux has-session -t '=elsewhere' && echo running)" running
+  cp "$other/.elsewhere.bak" "$other/elsewhere"
   run --kill-byobu -s elsewhere
 
   run --kill-byobu
