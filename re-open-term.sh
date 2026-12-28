@@ -31,6 +31,7 @@ Usage: $name --session SESSION
        $name --enable ITEM [--session SESSION]
        $name --disable ITEM [--session SESSION]
        $name --completion bash|zsh
+       $name --shell-title bash|zsh
        $name --help
 
 With any of these: --config-path DIRECTORY
@@ -63,6 +64,11 @@ An item is one (title, destination, command) entry of a session.
   --completion SHELL
                   Print the completion code for bash or zsh. To enable it:
                   source <($name --completion bash)
+  --shell-title SHELL
+                  Print the code for bash or zsh that keeps the titles of the
+                  tabs when the prompt appears. To install it, add this line at
+                  the end of ~/.bashrc (or use zsh, in ~/.zshrc):
+                  source <($name --shell-title bash)
   -h, --help      Show this help
 
 ITEM is the number shown by --items, or an exact title.
@@ -710,8 +716,8 @@ print_candidates() {
       continue
     else
       case "$word" in
-        --enable | --disable | --delete | --completion | --create | --add | \
-          --destroy)
+        --enable | --disable | --delete | --completion | --shell-title | \
+          --create | --add | --destroy)
           action="${word#--}"
           pending="$action"
           ;;
@@ -729,7 +735,7 @@ print_candidates() {
   done
 
   case "$pending" in
-    completion)
+    completion | shell-title)
       printf '%s\n' bash zsh
       return
       ;;
@@ -774,7 +780,8 @@ print_candidates() {
       --enable --disable --config-path
   elif [[ -z "$action" ]]; then
     printf '%s\n' --session --byobu --kill-byobu --list --create --destroy --check --items \
-      --add --delete --enable --disable --config-path --completion --help
+      --add --delete --enable --disable --config-path --completion \
+      --shell-title --help
   fi
 
   if [[ -z "$session" ]]; then
@@ -784,6 +791,73 @@ print_candidates() {
         ;;
     esac
   fi
+}
+
+
+# Print the code that keeps the terminal title when the prompt appears.
+# Usage: print_shell_title bash|zsh
+print_shell_title() {
+  case "$1" in
+    bash)
+      cat <<'EOF'
+# Keep the terminal title set by set-term-title, unless the shell already
+# has such a function
+if ! declare -F set-term-title >/dev/null; then
+  set-term-title() {
+    export TERM_TAB_TITLE="$*"
+  }
+
+  # Set the title at the end of the prompt, after the title of the prompt itself
+  __re_open_term_title() {
+    local status=$? title='\[\e]0;${TERM_TAB_TITLE}\a\]'
+    PS1="${PS1%"$title"}"
+    [[ -z "${TERM_TAB_TITLE:-}" ]] || PS1+="$title"
+    return "$status"
+  }
+
+  if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == 'declare -a'* ]]; then
+    PROMPT_COMMAND+=(__re_open_term_title)
+  else
+    PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND$'\n'}__re_open_term_title"
+  fi
+fi
+
+# The item title, in a tab opened by re-open-term.sh. Byobu has its own title.
+if [[ -n "${GNOME_TAB_TITLE:-}" && -z "${TMUX:-}" ]]; then
+  set-term-title "$GNOME_TAB_TITLE"
+fi
+EOF
+      ;;
+
+    zsh)
+      cat <<'EOF'
+# Keep the terminal title set by set-term-title, unless the shell already
+# has such a function
+if (( ! ${+functions[set-term-title]} )); then
+  set-term-title() {
+    export TERM_TAB_TITLE="$*"
+  }
+
+  __re_open_term_title() {
+    [[ -z "${TERM_TAB_TITLE:-}" ]] ||
+      print -rn -- $'\e]0;'"$TERM_TAB_TITLE"$'\a'
+  }
+
+  autoload -Uz add-zsh-hook
+  add-zsh-hook precmd __re_open_term_title
+fi
+
+# The item title, in a tab opened by re-open-term.sh. Byobu has its own title.
+if [[ -n "${GNOME_TAB_TITLE:-}" && -z "${TMUX:-}" ]]; then
+  set-term-title "$GNOME_TAB_TITLE"
+fi
+EOF
+      ;;
+
+    *)
+      fail_usage "unsupported shell: $1 (use bash or zsh)"
+      ;;
+  esac
 }
 
 
@@ -933,6 +1007,11 @@ while (( $# > 0 )); do
       use_byobu=true
       ;;
 
+    --shell-title)
+      [[ -n "${1:-}" ]] || fail_usage '--shell-title needs a shell: bash or zsh'
+      print_shell_title "$1"
+      exit 0
+      ;;
     --completion)
       [[ -n "${1:-}" ]] || fail_usage '--completion needs a shell: bash or zsh'
       print_completion "$1"

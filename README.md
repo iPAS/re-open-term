@@ -52,6 +52,29 @@ For Zsh, add this line to `~/.zshrc`, after `compinit`:
 source <(re-open-term.sh --completion zsh)
 ```
 
+### Tab titles
+
+Most shell prompts set their own title,
+    which replaces the title of a tab as soon as the prompt appears.
+To keep the titles, add this line at the end of `~/.bashrc`:
+
+```bash
+source <(re-open-term.sh --shell-title bash)
+```
+
+For Zsh, add this line at the end of `~/.zshrc`:
+
+```zsh
+source <(re-open-term.sh --shell-title zsh)
+```
+
+The tabs and windows are opened with Bash, so install the Bash line
+    even if Zsh is your usual shell.
+The Zsh line is for a Zsh that you start from there.
+
+Then open a new tab with `re-open-term.sh` to see the result.
+See [Tab titles in detail](#tab-titles-in-detail) for what the code does.
+
 ## Usage
 
 | Command | What it does |
@@ -69,6 +92,7 @@ source <(re-open-term.sh --completion zsh)
 | `re-open-term.sh --enable ITEM [-s SESSION]` | Enable an item |
 | `re-open-term.sh --disable ITEM [-s SESSION]` | Disable an item |
 | `re-open-term.sh --completion bash\|zsh` | Print the completion code |
+| `re-open-term.sh --shell-title bash\|zsh` | Print the code that keeps the tab titles |
 | `re-open-term.sh --help` | Show the help |
 
 Add `--config-path DIRECTORY` to any of these
@@ -159,10 +183,21 @@ re-open-term.sh --config-path ~/work/sessions --session project
     If two directories have a session with the same name,
     `--byobu` attaches to the one that is already running.
 
-## Tab titles
+## Tab titles in detail
 
-Your shell prompt may replace the titles.
-To let your `~/.bashrc` keep them, these variables are set in each new shell:
+`--shell-title` only prints code; it never edits your files.
+To read the code before you install it, run
+    `re-open-term.sh --shell-title bash`.
+
+- It defines the function `set-term-title`,
+    which you can also use yourself: `set-term-title My title`.
+    Without a title, it gives the title back to your prompt.
+- If your shell already has a function with that name, it is used instead.
+    For this, the line must come after the code that defines it.
+- A terminal that was not opened by `re-open-term.sh` keeps its usual title.
+
+To write your own code instead, use these variables,
+    which are set in each new shell:
 
 - `GNOME_TAB_TITLE`: the item title, in GNOME Terminal tabs.
 - `TERM_TAB_TITLE`: the session name, in Byobu windows.
