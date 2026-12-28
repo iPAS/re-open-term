@@ -161,6 +161,53 @@ expect 'unknown title' 1 "no item titled 'Nothing'"
 run --list
 expect_equal '--list hides backups' "$output" work
 
+# --- Create
+run --create empty
+expect '--create' 0 "Created: $sessions/empty"
+expect_equal '--create defines the three empty arrays' "$(
+  # shellcheck source=/dev/null
+  source "$sessions/empty"
+  declare -p titles destinations commands
+)" $'declare -a titles=()\ndeclare -a destinations=()\ndeclare -a commands=()'
+run --check -s empty
+expect '--check on a created file' 0 'Items: 0 (0 enabled), errors: 0'
+run --create work
+expect '--create on an existing session' 1 "session 'work' already exists"
+expect_equal 'the existing session is unchanged' \
+  "$(<"$sessions/work")" "$original"
+ln -s "$work/nowhere" "$sessions/dangling"
+run --create dangling
+expect '--create on a broken link' 1 'already exists'
+expect_equal 'nothing is created through the link' \
+  "$([[ -e "$work/nowhere" ]] && echo yes)" ''
+rm -- "$sessions/empty" "$sessions/dangling"
+
+run --create
+expect '--create without a name' 1 '--create needs a session name'
+run --create --list
+expect '--create followed by an option' 1 '--create needs a session name'
+run --create ''
+expect '--create with an empty name' 1 'invalid session name'
+run --create a/b
+expect '--create with a slash' 1 'invalid session name'
+run --create a -s b
+expect '--create with another session' 1 'multiple session names'
+run --create a --byobu
+expect '--create with --byobu' 1 'cannot be combined'
+run --create a --items
+expect '--create with --items' 1 'only one of'
+
+output="$(HOME="$work/bin" "$script" --create a 2>&1)"
+status=$?
+expect '--create without the default directory' 1 \
+  "does not exist: $work/bin/.re-open-term"
+expect '--create suggests mkdir' 1 \
+  "To create it, run: mkdir -p $work/bin/.re-open-term"
+expect_equal '--create does not create the directory' \
+  "$([[ -e "$work/bin/.re-open-term" ]] && echo yes)" ''
+run --config-path "$work/no dir" --create a
+expect 'the suggested directory is quoted' 1 "mkdir -p $work/no\\ dir"
+
 # --- Check
 run --check -s work
 expect '--check: disabled problem is a warning' 0 'errors: 0, warnings: 1'
@@ -276,6 +323,9 @@ output="$(cd "$work" && "$script" --config-path 'other dir' --items -s work)"
 status=$?
 expect 'relative --config-path' 0 'Elsewhere'
 
+run --config-path "$other" --create made
+expect '--config-path --create' 0 "Created: $other/made"
+rm -- "$other/made"
 run --config-path "$other" --disable 1 -s work
 expect '--config-path --disable' 0 'Item 1 (Elsewhere) is now disabled.'
 expect_equal 'the backup is next to the session file' \

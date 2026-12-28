@@ -60,6 +60,7 @@ source <(re-open-term.sh --completion zsh)
 | `re-open-term.sh --byobu [-s SESSION]` | Open it in Byobu, or attach if it is already running |
 | `re-open-term.sh --kill-byobu [-s SESSION]` | Kill the Byobu session and all programs running in it |
 | `re-open-term.sh --list` | List the sessions |
+| `re-open-term.sh --create SESSION` | Create a session file without items |
 | `re-open-term.sh --check [-s SESSION]` | Check the session file for problems, without running it |
 | `re-open-term.sh --items [-s SESSION]` | List the items, including disabled ones |
 | `re-open-term.sh --enable ITEM [-s SESSION]` | Enable an item |
@@ -76,7 +77,9 @@ Add `--config-path DIRECTORY` to any of these
 - Where `[-s SESSION]` is omitted, the session is `default`.
     The exception is `--kill-byobu`,
     which then kills the Byobu session it is run from.
-- Opening a session that does not exist offers to create its file.
+- `--create` needs an existing directory, and never changes an existing file.
+- Opening a session that does not exist offers to create its file,
+    with a few sample items.
 
 ## Session files
 

@@ -22,6 +22,7 @@ Usage: $name --session SESSION
        $name --byobu [--session SESSION]
        $name --kill-byobu [--session SESSION]
        $name --list
+       $name --create SESSION
        $name --check [--session SESSION]
        $name --items [--session SESSION]
        $name --enable ITEM [--session SESSION]
@@ -44,6 +45,8 @@ An item is one (title, destination, command) entry of a session.
   --kill-byobu    Kill the Byobu session, including all programs running in it.
                   Without --session, kill the one this command is run from
   --list          List the existing sessions
+  --create SESSION
+                  Create a session file without items. Its directory must exist
   --check         Check the session file for problems, without running it
   --items         List the items of a session, including disabled ones
   --enable ITEM   Enable an item (remove the leading #)
@@ -76,9 +79,18 @@ fail_usage() {
 
 set_item_action() {
   if [[ -n "$item_action" ]]; then
-    fail_usage 'only one of --check, --items, --enable, --disable and --kill-byobu can be used'
+    fail_usage 'only one of --create, --check, --items, --enable, --disable and --kill-byobu can be used'
   fi
   item_action="$1"
+}
+
+
+set_session_name() {
+  if [[ "$session_name_given" == true ]]; then
+    fail_usage "multiple session names were specified: $session_name and $1"
+  fi
+  session_name="$1"
+  session_name_given=true
 }
 
 
@@ -658,11 +670,16 @@ while (( $# > 0 )); do
       if (( $# == 0 )) || [[ "$1" == -* ]]; then
         fail_usage "$argument needs a session name"
       fi
-      if [[ "$session_name_given" == true ]]; then
-        fail_usage "multiple session names were specified: $session_name and $1"
+      set_session_name "$1"
+      shift
+      ;;
+
+    --create)
+      set_item_action create
+      if (( $# == 0 )) || [[ "$1" == -* ]]; then
+        fail_usage '--create needs a session name'
       fi
-      session_name="$1"
-      session_name_given=true
+      set_session_name "$1"
       shift
       ;;
 
@@ -713,6 +730,12 @@ while (( $# > 0 )); do
       ;;
   esac
 done
+
+
+if [[ "$item_action" == create && ! -d "$config_dir" ]]; then
+  printf -v quoted_name '%q' "$config_dir"
+  fail "the directory for session files does not exist: $config_dir"$'\n'"To create it, run: mkdir -p $quoted_name"
+fi
 
 
 # A missing directory may be a mistyped path, so never create it
@@ -791,6 +814,33 @@ if [[ -z "$session_name" || "$session_name" == .* || "$session_name" == */* ]]; 
 fi
 
 config_file="${config_dir}/${session_name}"
+
+
+# Create a session file without items
+if [[ "$item_action" == create ]]; then
+  [[ ! -e "$config_file" && ! -L "$config_file" ]] ||
+    fail "session '$session_name' already exists: $config_file"
+
+  # noclobber, to never overwrite a file that was created just now
+  (
+    set -o noclobber
+    cat >"$config_file" <<'TEMPLATE'
+# Row N of each array belongs to item N. Write one entry per line.
+titles=(
+)
+
+destinations=(
+)
+
+# Optional: the command to run first in each tab. '' runs nothing.
+commands=(
+)
+TEMPLATE
+  ) || fail "cannot create $config_file"
+
+  printf 'Created: %s\n' "$config_file"
+  exit 0
+fi
 
 
 # List or change the items of a session
