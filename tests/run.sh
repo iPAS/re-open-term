@@ -471,7 +471,7 @@ done
 # --- GNOME Terminal
 sample work
 before="$(<"$sessions/work")"
-for arguments in '' '--byobu' '--kill-byobu' '--check' '--items' \
+for arguments in '' '--byobu' '--byobu-close' '--check' '--items' \
   '--enable 3' '--disable 1' '--list' '-s work'; do
   # shellcheck disable=SC2086 # split into option and item
   run $arguments work
@@ -568,7 +568,7 @@ status=$?
 expect '--config-path creates a session file' 0 "Created: $other/new"
 
 : >"$STUB_LOG"
-for arguments in '-s work' '--byobu' '--kill-byobu' '--list' '--check' \
+for arguments in '-s work' '--byobu' '--byobu-close' '--list' '--check' \
   '--items' '--enable 1' '--disable 1'; do
   # shellcheck disable=SC2086 # split into option and item
   output="$("$script" --config-path "$work/missing" $arguments 2>&1 <<<y)"
@@ -599,10 +599,10 @@ rm -- "$other/new"
 # --- Completion candidates
 sample work
 run --complete 0 ''
-expect 'complete: options' 0 '--kill-byobu'
+expect 'complete: options' 0 '--byobu-close'
 expect_equal 'complete: no session names without an option' \
   "$(grep -x work <<<"$output")" ''
-for option in --byobu --kill-byobu --check --items '--enable Off' '--add A,/' \
+for option in --byobu --byobu-close --check --items '--enable Off' '--add A,/' \
   '--delete Off'; do
   # shellcheck disable=SC2086 # split into option and item
   set -- $option
@@ -773,9 +773,9 @@ if command -v tmux >/dev/null; then
     "$(tmux show-options -v -t '=work:' set-titles-string)" '#S'
   run --byobu -s work
   expect 'attach to a running session' 0 'already exists. Attaching'
-  run --complete 1 -s '' --kill-byobu
-  expect_equal 'complete: running sessions before --kill-byobu' "$output" work
-  run --complete 2 --kill-byobu -s ''
+  run --complete 1 -s '' --byobu-close
+  expect_equal 'complete: running sessions before --byobu-close' "$output" work
+  run --complete 2 --byobu-close -s ''
   expect_equal 'complete: running sessions after -s' "$output" work
 
   # A shell follows the command, whatever the command ends with
@@ -866,32 +866,36 @@ if command -v tmux >/dev/null; then
   expect_equal '--destroy does not kill the Byobu session' \
     "$(tmux has-session -t '=elsewhere' && echo running)" running
   cp "$other/.elsewhere.bak" "$other/elsewhere"
-  run --kill-byobu -s elsewhere
+  run --byobu-close -s elsewhere
 
-  run --kill-byobu
-  expect '--kill-byobu outside Byobu' 1 'needs a session name'
-  run --kill-byobu -s ''
-  expect '--kill-byobu with an empty name' 1 'the session name is empty'
-  run --kill-byobu work
-  expect '--kill-byobu needs --session' 1 'unexpected argument: work'
+  run --byobu-close
+  expect '--byobu-close outside Byobu' 1 'needs a session name'
+  run --byobu-close -s ''
+  expect '--byobu-close with an empty name' 1 'the session name is empty'
+  run --byobu-close work
+  expect '--byobu-close needs --session' 1 'unexpected argument: work'
   expect_equal 'the session was not killed' \
     "$(tmux list-sessions -F '#S')" work
-  run --kill-byobu -s wor
-  expect '--kill-byobu needs the exact name' 1 "'wor' is not running"
+  run --kill-byobu -s work
+  expect 'the old name --kill-byobu is unknown' 1 'unknown option: --kill-byobu'
+  expect_equal 'the old name kills nothing' \
+    "$(tmux list-sessions -F '#S')" work
+  run --byobu-close -s wor
+  expect '--byobu-close needs the exact name' 1 "'wor' is not running"
 
   run --byobu -s workshop
-  run --kill-byobu --session work
-  expect '--kill-byobu' 0 'Killing Byobu session: work'
+  run --byobu-close --session work
+  expect '--byobu-close' 0 'Killing Byobu session: work'
   expect_equal 'other sessions keep running' \
     "$(tmux list-sessions -F '#S')" workshop
 
   # Without a name, from inside the session
-  tmux send-keys -t '=workshop:0' "'$script' --kill-byobu" Enter
+  tmux send-keys -t '=workshop:0' "'$script' --byobu-close" Enter
   for (( try = 0; try < 50; try++ )); do
     tmux has-session -t '=workshop' 2>/dev/null || break
     sleep 0.1
   done
-  expect_equal '--kill-byobu kills the current session' \
+  expect_equal '--byobu-close kills the current session' \
     "$(tmux has-session -t '=workshop' 2>/dev/null && echo running)" ''
 else
   printf 'SKIPPED: tmux is not installed\n'

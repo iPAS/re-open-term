@@ -20,7 +20,7 @@ usage() {
   cat <<EOF
 Usage: $name --session SESSION
        $name --byobu [--session SESSION]
-       $name --kill-byobu [--session SESSION]
+       $name --byobu-close [--session SESSION]
        $name --list
        $name --create SESSION
        $name --destroy SESSION
@@ -46,7 +46,7 @@ An item is one (title, destination, command) entry of a session.
                   Use the session files in DIRECTORY, which must exist,
                   instead of ~/.re-open-term
   --byobu         Open the session in Byobu instead of GNOME Terminal tabs
-  --kill-byobu    Kill the Byobu session, including all programs running in it.
+  --byobu-close   Kill the Byobu session, including all programs running in it.
                   Without --session, kill the one this command is run from
   --list          List the existing sessions
   --create SESSION
@@ -95,7 +95,7 @@ fail_usage() {
 
 set_item_action() {
   if [[ -n "$item_action" ]]; then
-    fail_usage 'only one of --create, --destroy, --check, --items, --add, --delete, --enable, --disable and --kill-byobu can be used'
+    fail_usage 'only one of --create, --destroy, --check, --items, --add, --delete, --enable, --disable and --byobu-close can be used'
   fi
   item_action="$1"
 }
@@ -752,9 +752,9 @@ print_candidates() {
       return
       ;;
     session)
-      # --kill-byobu may also be typed after the session
+      # --byobu-close may also be typed after the session
       for word in "${words[@]}"; do
-        if [[ "$word" == --kill-byobu ]]; then
+        if [[ "$word" == --byobu-close ]]; then
           print_byobu_session_names
           return
         fi
@@ -776,17 +776,17 @@ print_candidates() {
 
   # The options that are still possible, also before a - is typed
   if [[ -z "$action" && -n "$session" ]]; then
-    printf '%s\n' --byobu --kill-byobu --check --items --add --delete \
+    printf '%s\n' --byobu --byobu-close --check --items --add --delete \
       --enable --disable --config-path
   elif [[ -z "$action" ]]; then
-    printf '%s\n' --session --byobu --kill-byobu --list --create --destroy --check --items \
+    printf '%s\n' --session --byobu --byobu-close --list --create --destroy --check --items \
       --add --delete --enable --disable --config-path --completion \
       --shell-title --help
   fi
 
   if [[ -z "$session" ]]; then
     case "$action" in
-      byobu | kill-byobu | check | items | add | delete | enable | disable)
+      byobu | byobu-close | check | items | add | delete | enable | disable)
         printf '%s\n' --session
         ;;
     esac
@@ -1018,7 +1018,7 @@ while (( $# > 0 )); do
       exit 0
       ;;
 
-    --check | --items | --kill-byobu)
+    --check | --items | --byobu-close)
       set_item_action "${argument#--}"
       ;;
 
@@ -1100,14 +1100,14 @@ fi
 
 
 # Kill a Byobu session. Its session file is not needed.
-if [[ "$item_action" == kill-byobu ]]; then
+if [[ "$item_action" == byobu-close ]]; then
   command -v tmux &>/dev/null || fail 'tmux was not found'
 
   # Without a session name, use the session of the pane this is running in.
   # An empty name is an error, because it may come from an unset variable.
   if [[ "$session_name_given" == false ]]; then
     [[ -n "${TMUX:-}" && -n "${TMUX_PANE:-}" ]] ||
-      fail_usage '--kill-byobu needs a session name when not run inside Byobu'
+      fail_usage '--byobu-close needs a session name when not run inside Byobu'
     session_name="$(current_byobu_session)"
     [[ -n "$session_name" ]] || fail 'cannot find the current Byobu session'
   fi
