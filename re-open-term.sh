@@ -1333,11 +1333,14 @@ if [[ "$use_byobu" == true ]]; then
     # tmux accepts the command as separate arguments. This avoids having to
     # build another quoted shell-command string for tmux itself.
     if [[ -n "$command" ]]; then
+      # eval keeps the end of the command, such as & or a comment, separate
+      # from the start of the shell
+      printf -v quoted_command '%q' "$command"
       window_command=(
         env "TERM_TAB_TITLE=$session_name"
         bash
         -lc
-        "$command; $window_shell"
+        "eval $quoted_command; $window_shell"
       )
     else
       window_command=(
@@ -1385,12 +1388,14 @@ for index in "${!titles[@]}"; do
   command=${commands[index]:-}
 
   if [[ -n "$command" ]]; then
+    # eval, for the same reason as in Byobu mode
+    printf -v quoted_command '%q' "$command"
     gnome-terminal \
       --tab \
       --title="$title" \
       --working-directory="$destination" \
       -- env GNOME_TAB_TITLE="$title" \
-      bash -lc "$command; exec bash"
+      bash -lc "eval $quoted_command; exec bash"
   else
     gnome-terminal \
       --tab \
