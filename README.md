@@ -20,7 +20,7 @@ $ re-open-term.sh --byobu -s default   # or as Byobu windows
 ## Requirements
 
 - Linux with Bash (developed and tested on Bash 5.2)
-- GNOME Terminal, or Byobu with tmux for `--byobu` and `--kill-byobu`
+- GNOME Terminal, or Byobu with tmux for `--byobu` and `--byobu-close`
 
 ## Install
 
@@ -81,7 +81,7 @@ See [Tab titles in detail](#tab-titles-in-detail) for what the code does.
 |---|---|
 | `re-open-term.sh --session SESSION` | Open the session as GNOME Terminal tabs |
 | `re-open-term.sh --byobu [-s SESSION]` | Open it in Byobu, or attach if it is already running |
-| `re-open-term.sh --kill-byobu [-s SESSION]` | Kill the Byobu session and all programs running in it |
+| `re-open-term.sh --byobu-close [-s SESSION]` | Kill the Byobu session and all programs running in it |
 | `re-open-term.sh --list` | List the sessions |
 | `re-open-term.sh --create SESSION` | Create a session file without items |
 | `re-open-term.sh --destroy SESSION` | Remove a session file |
@@ -104,7 +104,7 @@ Add `--config-path DIRECTORY` to any of these
 - Where `[-s SESSION]` is omitted,
     the session is the Byobu session that the command is run from.
     Outside Byobu, or if that has no session file, it is `default`.
-    `--kill-byobu` never uses `default`.
+    `--byobu-close` never uses `default`.
 - `--add` splits its value at the first two commas,
     so only `COMMAND` may contain commas.
     Quote the value if it contains spaces:
@@ -118,7 +118,7 @@ Add `--config-path DIRECTORY` to any of these
 - `--destroy` does not ask for confirmation.
     The file is kept as `~/.re-open-term/.SESSION.bak`.
     If the session file is a symbolic link, only the link is removed.
-    A running Byobu session is not killed; use `--kill-byobu` for that.
+    A running Byobu session is not killed; use `--byobu-close` for that.
 - Opening a session that does not exist offers to create its file,
     with a few sample items.
 
