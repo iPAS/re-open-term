@@ -478,10 +478,12 @@ add_item() {
   [[ -n "$title" ]] || fail 'the title is empty'
   [[ -n "$destination" ]] || fail 'the destination is empty'
 
-  # The shell does not expand these inside a word such as Title,~/directory
+  # The shell does not expand these inside a word such as Title,~/directory.
+  # The last one is the full path, to keep the session file portable.
   directory="$destination"
   destination_word="$(quote_word "$destination")"
-  for prefix in '~' '$HOME' '${HOME}'; do
+  for prefix in '~' '$HOME' '${HOME}' "${HOME%/}"; do
+    [[ -n "$prefix" ]] || continue
     if [[ "$destination" == "$prefix" || "$destination" == "$prefix/"* ]]; then
       rest="${destination#"$prefix"}"
       directory="${HOME}${rest}"

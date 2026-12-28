@@ -270,6 +270,20 @@ expect '--add followed by -s' 1 '--add needs TITLE'
 run --add 'X,/tmp' -s nowhere
 expect '--add to a missing session' 1 "session 'nowhere' does not exist"
 
+# The full path of the home directory
+mkdir -p "${HOME}2"
+run --create paths
+for directory in "$HOME" "$HOME/" "$HOME/a dir" "${HOME}2" "$HOME/it's \$5"; do
+  run --add "Path,$directory" -s paths
+done
+expect_equal '--add stores the home directory as HOME' \
+  "$(sed -n '/^destinations/,/^)/p' "$sessions/paths")" \
+  "$(printf '%s\n' 'destinations=(' '  "${HOME}"' '  "${HOME}/"' \
+    '  "${HOME}/a dir"' "  \"${HOME}2\"" "  \"\${HOME}/it's \\\$5\"" ')')"
+run --check -s paths
+expect 'the full paths are valid' 0 'errors: 0'
+rm -- "$sessions/paths"
+
 # titles=() on one line, and no commands
 printf 'titles=()\ndestinations=( ) # none\n' >"$sessions/added"
 run --add 'A,/tmp' -s added

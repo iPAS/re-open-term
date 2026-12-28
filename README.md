@@ -86,6 +86,8 @@ Add `--config-path DIRECTORY` to any of these
     Quote the value if it contains spaces:
     `--add 'Project,~/project,git status'`.
     The destination must exist.
+    Your home directory at its start, such as `/home/you/project`,
+    is stored as `${HOME}`.
 - `--delete` does not ask for confirmation.
     The items after the deleted one get new numbers.
 - `--create` needs an existing directory, and never changes an existing file.
