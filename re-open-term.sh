@@ -16,22 +16,26 @@ usage() {
   local name="${0##*/}"
 
   cat <<EOF
-Usage: $name [--byobu] SESSION
-       $name --kill-byobu [SESSION]
+Usage: $name --session SESSION
+       $name --byobu [--session SESSION]
+       $name --kill-byobu [--session SESSION]
        $name --list
-       $name --check [SESSION]
-       $name --items [SESSION]
-       $name --enable ITEM [SESSION]
-       $name --disable ITEM [SESSION]
+       $name --check [--session SESSION]
+       $name --items [--session SESSION]
+       $name --enable ITEM [--session SESSION]
+       $name --disable ITEM [--session SESSION]
        $name --completion bash|zsh
        $name --help
 
 Open the tabs of a session, or manage its items.
 An item is one (title, destination, command) entry of a session.
 
+  -s, --session SESSION
+                  The session to use. Without another option, open it in
+                  GNOME Terminal tabs
   --byobu         Open the session in Byobu instead of GNOME Terminal tabs
   --kill-byobu    Kill the Byobu session, including all programs running in it.
-                  Without SESSION, kill the one this command is run from
+                  Without --session, kill the one this command is run from
   --list          List the existing sessions
   --check         Check the session file for problems, without running it
   --items         List the items of a session, including disabled ones
@@ -43,8 +47,7 @@ An item is one (title, destination, command) entry of a session.
   -h, --help      Show this help
 
 ITEM is the number shown by --items, or an exact title.
-With an option other than --kill-byobu, SESSION may be omitted and is then
-'default'.
+Where --session is optional, the default is 'default', except for --kill-byobu.
 Session files: ${config_dir}/SESSION
 Before each change, the file is copied to: ${config_dir}/.SESSION.bak
 EOF
@@ -447,6 +450,7 @@ print_candidates() {
     if [[ -n "$pending" ]]; then
       # This word is the value of the previous option
       (( index == current )) && break
+      [[ "$pending" == session ]] && session="$word"
       pending=''
     elif (( index == current )); then
       continue
@@ -456,11 +460,11 @@ print_candidates() {
           action="${word#--}"
           pending="$action"
           ;;
+        -s | --session)
+          pending=session
+          ;;
         -h | --*)
           action="${word#--}"
-          ;;
-        *)
-          session="$word"
           ;;
       esac
     fi
@@ -471,10 +475,23 @@ print_candidates() {
       printf '%s\n' bash zsh
       return
       ;;
+    session)
+      # --kill-byobu may also be typed after the session
+      for word in "${words[@]}"; do
+        if [[ "$word" == --kill-byobu ]]; then
+          print_byobu_session_names
+          return
+        fi
+      done
+      print_session_names
+      return
+      ;;
     enable | disable)
       # The session may also be typed after the item
-      for word in "${words[@]:current + 1}"; do
-        [[ -z "$word" || "$word" == -* ]] || session="$word"
+      for (( index = current + 1; index < ${#words[@]} - 1; index++ )); do
+        case "${words[index]}" in
+          -s | --session) session="${words[index + 1]}" ;;
+        esac
       done
       print_item_candidates "$pending" ${session:+"$session"}
       return
@@ -485,17 +502,14 @@ print_candidates() {
   if [[ -z "$action" && -n "$session" ]]; then
     printf '%s\n' --byobu --kill-byobu --check --items --enable --disable
   elif [[ -z "$action" ]]; then
-    printf '%s\n' --byobu --kill-byobu --list --check --items --enable \
+    printf '%s\n' --session --byobu --kill-byobu --list --check --items --enable \
       --disable --completion --help
   fi
 
   if [[ -z "$session" ]]; then
     case "$action" in
-      '' | byobu | check | items | enable | disable)
-        print_session_names
-        ;;
-      kill-byobu)
-        print_byobu_session_names
+      byobu | kill-byobu | check | items | enable | disable)
+        printf '%s\n' --session
         ;;
     esac
   fi
@@ -603,6 +617,18 @@ while (( $# > 0 )); do
       exit 0
       ;;
 
+    -s | --session)
+      if (( $# == 0 )) || [[ "$1" == -* ]]; then
+        fail_usage "$argument needs a session name"
+      fi
+      if [[ "$session_name_given" == true ]]; then
+        fail_usage "multiple session names were specified: $session_name and $1"
+      fi
+      session_name="$1"
+      session_name_given=true
+      shift
+      ;;
+
     --list)
       list_sessions=true
       ;;
@@ -623,7 +649,7 @@ while (( $# > 0 )); do
 
     --enable | --disable)
       set_item_action "${argument#--}"
-      if [[ -z "${1:-}" || "$1" == --* ]]; then
+      if [[ -z "${1:-}" || "$1" == --* || "$1" == -s ]]; then
         fail_usage "$argument needs an item number or title"
       fi
       item_selector="$1"
@@ -635,12 +661,9 @@ while (( $# > 0 )); do
       ;;
 
     *)
-      if [[ "$session_name_given" == true ]]; then
-        fail_usage "multiple session names were specified: $session_name and $argument"
-      fi
-
-      session_name="$argument"
-      session_name_given=true
+      # Never take a stray word as a session name
+      printf -v quoted_name '%q' "$argument"
+      fail "unexpected argument: $quoted_name (to name a session, use: --session $quoted_name)"
       ;;
   esac
 done
