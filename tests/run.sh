@@ -105,6 +105,16 @@ run --nope
 expect 'unknown option' 1 'unknown option: --nope'
 run a b
 expect 'two sessions' 1 'multiple session names'
+run -s a --session b
+expect 'two --session options' 1 'multiple session names'
+run --items a -s b
+expect 'session given in both ways' 1 'multiple session names'
+run --session
+expect '--session without a name' 1 '--session needs a session name'
+run -s --byobu
+expect '-s followed by an option' 1 '-s needs a session name'
+run -s ''
+expect '-s with an empty name' 1 "invalid session name: ''"
 run --items --check
 expect 'two actions' 1 'only one of'
 run --items --byobu
@@ -129,6 +139,11 @@ expect '--items: enabled' 0 '  2  [on]   My: dir'
 expect '--items: disabled' 0 '  3  [off]  Off'
 expect '--items: command' 0 '| echo "hi"'
 
+run --items -s work
+expect '--items -s SESSION' 0 '  2  [on]   My: dir'
+run --session work --items
+expect '--session SESSION --items' 0 '  2  [on]   My: dir'
+
 original="$(<"$sessions/work")"
 run --disable 'My: dir' work
 expect '--disable by title' 0 'Item 2 (My: dir) is now disabled.'
@@ -138,7 +153,7 @@ expect_equal 'backup is the previous version' \
   "$(<"$sessions/.work.bak")" "$original"
 run --disable 2 work
 expect '--disable twice' 0 'already disabled'
-run --enable 2 work
+run --enable 2 -s work
 expect '--enable by number' 0 'Item 2 (My: dir) is now enabled.'
 expect_equal 'enable restores the file' "$(<"$sessions/work")" "$original"
 run --enable 9 work
@@ -219,6 +234,13 @@ expect_equal 'tab without a command' "$(sed -n 1p "$STUB_LOG")" \
 expect_equal 'tab with a command' "$(sed -n 2p "$STUB_LOG")" \
   "<--tab><--title=My: dir><--working-directory=$HOME/a dir><--><env><GNOME_TAB_TITLE=My: dir><bash><-lc><echo \"hi\"; exec bash>"
 
+: >"$STUB_LOG"
+run --session work
+expect_equal '--session opens the tabs' "$(wc -l <"$STUB_LOG")" 2
+: >"$STUB_LOG"
+run -s work
+expect_equal '-s opens the tabs' "$(wc -l <"$STUB_LOG")" 2
+
 run new
 expect 'creating a session can be declined' 0 'cancelled'
 output="$("$script" new 2>&1 <<<y)"
@@ -288,8 +310,8 @@ if command -v tmux >/dev/null; then
   run --kill-byobu wor
   expect '--kill-byobu needs the exact name' 1 "'wor' is not running"
 
-  run --byobu workshop
-  run --kill-byobu work
+  run --byobu -s workshop
+  run --kill-byobu --session work
   expect '--kill-byobu' 0 'Killing Byobu session: work'
   expect_equal 'other sessions keep running' \
     "$(tmux list-sessions -F '#S')" workshop

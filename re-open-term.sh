@@ -29,6 +29,8 @@ Usage: $name [--byobu] SESSION
 Open the tabs of a session, or manage its items.
 An item is one (title, destination, command) entry of a session.
 
+  -s, --session SESSION
+                  Name the session. This also works with the other options
   --byobu         Open the session in Byobu instead of GNOME Terminal tabs
   --kill-byobu    Kill the Byobu session, including all programs running in it.
                   Without SESSION, kill the one this command is run from
@@ -69,6 +71,15 @@ set_item_action() {
     fail_usage 'only one of --check, --items, --enable, --disable and --kill-byobu can be used'
   fi
   item_action="$1"
+}
+
+
+set_session_name() {
+  if [[ "$session_name_given" == true ]]; then
+    fail_usage "multiple session names were specified: $session_name and $1"
+  fi
+  session_name="$1"
+  session_name_given=true
 }
 
 
@@ -603,6 +614,14 @@ while (( $# > 0 )); do
       exit 0
       ;;
 
+    -s | --session)
+      if (( $# == 0 )) || [[ "$1" == -* ]]; then
+        fail_usage "$argument needs a session name"
+      fi
+      set_session_name "$1"
+      shift
+      ;;
+
     --list)
       list_sessions=true
       ;;
@@ -635,12 +654,7 @@ while (( $# > 0 )); do
       ;;
 
     *)
-      if [[ "$session_name_given" == true ]]; then
-        fail_usage "multiple session names were specified: $session_name and $argument"
-      fi
-
-      session_name="$argument"
-      session_name_given=true
+      set_session_name "$argument"
       ;;
   esac
 done
