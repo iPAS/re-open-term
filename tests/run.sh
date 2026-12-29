@@ -355,6 +355,80 @@ expect_equal '--delete without commands' "$(<"$sessions/gone")" \
   $'titles=(\n#  "B"\n)\ndestinations=(\n#  "/tmp"\n)'
 rm -- "$sessions/gone"
 
+# --- Move
+sample moved
+before="$(<"$sessions/moved")"
+run --move 3 1 -s moved
+expect '--move a disabled item up' 0 \
+  "Item 3 (Off) is moved in front of 'Home'. It is now item 1."
+# The comment inside titles stays between Home and My: dir
+expect_equal 'only the rows of the item are moved' "$(<"$sessions/moved")" \
+  "# A comment
+titles=(
+#  'Off'
+  'Home'
+  # Work projects
+  \"My: dir\"
+)
+destinations=(
+#  '/nonexistent'
+  \"\${HOME}\"
+  \"\${HOME}/a dir\"
+)
+commands=(
+#  'false'
+  ''
+  'echo \"hi\"'
+)"
+expect_equal '--move keeps a backup' "$(<"$sessions/.moved.bak")" "$before"
+run --check -s moved
+expect 'the file is valid after --move' 0 'Items: 3 (2 enabled), errors: 0'
+run --move Off 'My: dir' -s moved
+expect '--move down, by title' 0 \
+  "Item 1 (Off) is moved in front of 'My: dir'. It is now item 2."
+run --items -s moved
+expect_equal '--move changes the order of the items' \
+  "$(awk '{ print $1, $2, $3 }' <<<"$output")" \
+  $'1 [on] Home\n2 [off] Off\n3 [on] My:'
+
+before="$(<"$sessions/moved")"
+rm -- "$sessions/.moved.bak"
+run --move 1 2 -s moved
+expect '--move to the same place' 0 "Item 1 (Home) is already in front of 'Off'."
+run --move 2 Off -s moved
+expect '--move in front of itself' 1 'cannot be moved in front of itself'
+run --move 4 1 -s moved
+expect '--move an unknown number' 1 'no item number 4'
+run --move 1 4 -s moved
+expect '--move to an unknown number' 1 'no item number 4'
+run --move Home Nothing -s moved
+expect '--move to an unknown title' 1 "no item titled 'Nothing'"
+run --move
+expect '--move without items' 1 '--move needs two items'
+run --move 1
+expect '--move with one item' 1 '--move needs two items'
+run --move 1 -s moved
+expect '--move with one item and a session' 1 '--move needs two items'
+run --move 1 --session moved
+expect '--move with one item and --session' 1 '--move needs two items'
+run --move 3 1 --delete 1 -s moved
+expect '--move with --delete' 1 'only one of'
+expect_equal 'an unneeded or refused --move changes nothing' \
+  "$(<"$sessions/moved")$([[ -e "$sessions/.moved.bak" ]] && echo backup)" \
+  "$before"
+run --move 1 2 -s nowhere
+expect '--move in a missing session' 1 "session 'nowhere' does not exist"
+run --add 'Home,/' -s moved
+run --move 3 Home -s moved
+expect '--move to an ambiguous title' 1 "several items are titled 'Home'"
+
+printf 'titles=(\n  "A"\n  "B"\n)\ndestinations=(\n  "/"\n  "/tmp"\n)' \
+  >"$sessions/moved"
+run --move B A -s moved
+expect_equal '--move without commands' "$(<"$sessions/moved")" \
+  $'titles=(\n  "B"\n  "A"\n)\ndestinations=(\n  "/tmp"\n  "/"\n)'
+rm -- "$sessions/moved"
+
 # --- Destroy
 sample doomed
 before="$(<"$sessions/doomed")"
@@ -542,6 +616,9 @@ rm -- "$other/made"
 run --config-path "$other" --create made
 run --config-path "$other" --add 'A,/' -s made
 expect '--config-path --add' 0 'Item 1 (A) is added.'
+run --config-path "$other" --add 'B,/' -s made
+run --config-path "$other" --move B A -s made
+expect '--config-path --move' 0 "Item 2 (B) is moved in front of 'A'."
 run --config-path "$other" --delete A -s made
 expect '--config-path --delete' 0 "previous version is in $other/.made.bak"
 sample made
@@ -603,7 +680,7 @@ expect 'complete: options' 0 '--byobu-close'
 expect_equal 'complete: no session names without an option' \
   "$(grep -x work <<<"$output")" ''
 for option in --byobu --byobu-close --check --items '--enable Off' '--add A,/' \
-  '--delete Off'; do
+  '--delete Off' '--move Off Home'; do
   # shellcheck disable=SC2086 # split into option and item
   set -- $option
   run --complete "$#" "$@" ''
@@ -648,6 +725,19 @@ run --complete 0 ''
 expect 'complete: --create' 0 '--create'
 expect 'complete: --add' 0 '--add'
 expect 'complete: --delete' 0 '--delete'
+expect 'complete: --move' 0 '--move'
+run --complete 2 -s work ''
+expect 'complete: --move after the session' 0 '--move'
+run --complete 1 --move '' -s work
+expect_equal 'complete: items to move' "$output" $'Home\nMy: dir\nOff'
+run --complete 2 --move Off '' -s work
+expect_equal 'complete: items to move in front of' "$output" \
+  $'Home\nMy: dir\nOff'
+run --complete 4 -s work --move Off ''
+expect_equal 'complete: the second item, after the session' "$output" \
+  $'Home\nMy: dir\nOff'
+run --complete 4 --move Off Home -s ''
+expect 'complete: sessions after --move' 0 $'\nwork'
 run --complete 1 --delete '' -s work
 expect_equal 'complete: items to delete' "$output" $'Home\nMy: dir\nOff'
 run --complete 3 --delete Off -s ''
@@ -822,6 +912,9 @@ if command -v tmux >/dev/null; then
   expect 'inside: --enable' 0 'Item 1 (Home) is now enabled.'
   inside work --add 'Here,/'
   expect 'inside: --add' 0 'Item 4 (Here) is added.'
+  inside work --move Here Off
+  expect 'inside: --move' 0 "Item 4 (Here) is moved in front of 'Off'."
+  inside work --move Off Here
   inside work --delete Here
   expect 'inside: --delete' 0 'Item 4 (Here) is deleted.'
   expect_equal 'inside: default is unchanged' "$(<"$sessions/default")" "$before"
