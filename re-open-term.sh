@@ -12,6 +12,7 @@ list_sessions=false
 use_byobu=false
 item_action=''
 item_selector=''
+move_selector=''
 
 
 usage() {
@@ -27,6 +28,7 @@ Usage: $name --session SESSION
        $name --check [--session SESSION]
        $name --items [--session SESSION]
        $name --add TITLE,DESTINATION[,COMMAND] [--session SESSION]
+       $name --move ITEM TO [--session SESSION]
        $name --delete ITEM [--session SESSION]
        $name --enable ITEM [--session SESSION]
        $name --disable ITEM [--session SESSION]
@@ -58,6 +60,7 @@ An item is one (title, destination, command) entry of a session.
   --items         List the items of a session, including disabled ones
   --add TITLE,DESTINATION[,COMMAND]
                   Add an item at the end. Only COMMAND may contain commas
+  --move ITEM TO  Move an item to be in front of the item TO
   --delete ITEM   Delete an item, enabled or not, without asking
   --enable ITEM   Enable an item (remove the leading #)
   --disable ITEM  Disable an item (insert a leading #)
@@ -71,7 +74,7 @@ An item is one (title, destination, command) entry of a session.
                   source <($name --shell-title bash)
   -h, --help      Show this help
 
-ITEM is the number shown by --items, or an exact title.
+ITEM and TO are the number shown by --items, or an exact title.
 Without --session, the session is the Byobu session this command is run from.
 Outside Byobu, or if that has no session file, it is 'default'.
 Session files: ${config_dir}/SESSION
@@ -95,7 +98,7 @@ fail_usage() {
 
 set_item_action() {
   if [[ -n "$item_action" ]]; then
-    fail_usage 'only one of --create, --destroy, --check, --items, --add, --delete, --enable, --disable and --byobu-close can be used'
+    fail_usage 'only one of --create, --destroy, --check, --items, --add, --move, --delete, --enable, --disable and --byobu-close can be used'
   fi
   item_action="$1"
 }
@@ -398,28 +401,29 @@ check_session() {
 }
 
 
-# Set item_index from item_selector
+# Set item_index to the item with this number or title
+# Usage: find_item SELECTOR
 find_item() {
-  local index
+  local selector="$1" index
   item_index=''
 
-  if [[ "$item_selector" =~ ^[0-9]{1,9}$ ]]; then
-    index=$((10#$item_selector))
+  if [[ "$selector" =~ ^[0-9]{1,9}$ ]]; then
+    index=$((10#$selector))
     (( index >= 1 && index <= ${#title_lines[@]} )) ||
-      fail "no item number $item_selector in session '$session_name'"
+      fail "no item number $selector in session '$session_name'"
     item_index=$((index - 1))
     return
   fi
 
   for index in "${!title_values[@]}"; do
-    [[ "${title_values[index]}" == "$item_selector" ]] || continue
+    [[ "${title_values[index]}" == "$selector" ]] || continue
     [[ -z "$item_index" ]] ||
-      fail "several items are titled '$item_selector'; use the item number"
+      fail "several items are titled '$selector'; use the item number"
     item_index="$index"
   done
 
   [[ -n "$item_index" ]] ||
-    fail "no item titled '$item_selector' in session '$session_name'"
+    fail "no item titled '$selector' in session '$session_name'"
 }
 
 
@@ -562,6 +566,37 @@ destroy_session() {
       printf "Warning: session '%s' was a link to it and no longer works\n" \
         "${file##*/}" >&2
   done
+}
+
+
+# Move the item at item_index to be in front of the item at row TO
+# Usage: move_item TO
+move_item() {
+  local to="$1" new_index="$1" row from_line to_line
+  local title="${title_values[item_index]}" to_title="${title_values[$1]}"
+
+  (( item_index != to )) ||
+    fail "item $((item_index + 1)) ($title) cannot be moved in front of itself"
+  if (( item_index + 1 == to )); then
+    printf "Item %d (%s) is already in front of '%s'.\n" \
+      "$((item_index + 1))" "$title" "$to_title"
+    return
+  fi
+  # Moving down, the items in between move up by one
+  (( item_index > to )) || new_index=$((to - 1))
+
+  for row in "${title_lines[item_index]} ${title_lines[to]}" \
+    "${destination_lines[item_index]} ${destination_lines[to]}" \
+    "${command_lines[item_index]:-} ${command_lines[to]:-}"; do
+    read -r from_line to_line <<<"$row"
+    [[ -n "$from_line" ]] || continue
+    config_lines[to_line]="${config_lines[from_line]}${config_lines[to_line]}"
+    config_lines[from_line]=''
+  done
+
+  write_config
+  printf "Item %d (%s) is moved in front of '%s'. It is now item %d.\n" \
+    "$((item_index + 1))" "$title" "$to_title" "$((new_index + 1))"
 }
 
 
@@ -1031,6 +1066,18 @@ while (( $# > 0 )); do
       shift
       ;;
 
+    --move)
+      set_item_action move
+      for selector in "${1:-}" "${2:-}"; do
+        if [[ -z "$selector" || "$selector" == --* || "$selector" == -s ]]; then
+          fail_usage '--move needs two items: the one to move, and the one to put it in front of'
+        fi
+      done
+      item_selector="$1"
+      move_selector="$2"
+      shift 2
+      ;;
+
     --delete | --enable | --disable)
       set_item_action "${argument#--}"
       if [[ -z "${1:-}" || "$1" == --* || "$1" == -s ]]; then
@@ -1193,8 +1240,13 @@ if [[ -n "$item_action" ]]; then
     list_items
   elif [[ "$item_action" == add ]]; then
     add_item
+  elif [[ "$item_action" == move ]]; then
+    find_item "$move_selector"
+    move_index="$item_index"
+    find_item "$item_selector"
+    move_item "$move_index"
   else
-    find_item
+    find_item "$item_selector"
     if [[ "$item_action" == delete ]]; then
       delete_item
     elif [[ "$item_action" == enable ]]; then

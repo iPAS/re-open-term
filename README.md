@@ -88,6 +88,7 @@ See [Tab titles in detail](#tab-titles-in-detail) for what the code does.
 | `re-open-term.sh --check [-s SESSION]` | Check the session file for problems, without running it |
 | `re-open-term.sh --items [-s SESSION]` | List the items, including disabled ones |
 | `re-open-term.sh --add TITLE,DESTINATION[,COMMAND] [-s SESSION]` | Add an item at the end |
+| `re-open-term.sh --move ITEM TO [-s SESSION]` | Move an item to be in front of the item `TO` |
 | `re-open-term.sh --delete ITEM [-s SESSION]` | Delete an item, enabled or not |
 | `re-open-term.sh --enable ITEM [-s SESSION]` | Enable an item |
 | `re-open-term.sh --disable ITEM [-s SESSION]` | Disable an item |
@@ -98,7 +99,7 @@ See [Tab titles in detail](#tab-titles-in-detail) for what the code does.
 Add `--config-path DIRECTORY` to any of these
     to use the session files in another directory.
 
-- `ITEM` is the number shown by `--items`, or an exact title.
+- `ITEM` and `TO` are the number shown by `--items`, or an exact title.
 - `-s` is short for `--session`.
 - A session name without `--session` or `-s` before it is an error.
 - Where `[-s SESSION]` is omitted,
@@ -112,6 +113,10 @@ Add `--config-path DIRECTORY` to any of these
     The destination must exist.
     Your home directory at its start, such as `/home/you/project`,
     is stored as `${HOME}`.
+- `--move` changes the order in which the tabs open.
+    For example, `--move 3 1` puts item 3 first.
+    Both numbers are those before the move.
+    Comments in the session file stay where they are.
 - `--delete` does not ask for confirmation.
     The items after the deleted one get new numbers.
 - `--create` needs an existing directory, and never changes an existing file.
@@ -157,7 +162,7 @@ commands=(
     `--add` does this for you.
 - A disabled item has a leading `#` on its row in every array.
     `--enable` and `--disable` edit these for you.
-- `--add`, `--delete`, `--enable`, `--disable` and `--destroy`
+- `--add`, `--move`, `--delete`, `--enable`, `--disable` and `--destroy`
     first copy the file
     to `~/.re-open-term/.SESSION.bak`,
     replacing the previous backup.
