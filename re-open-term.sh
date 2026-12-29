@@ -687,15 +687,15 @@ print_byobu_session_names() {
 }
 
 
-# Print the titles which can be enabled, disabled or deleted, one per line.
-# Usage: print_item_candidates enable|disable|delete [SESSION]
+# Print the titles which can be enabled, disabled, deleted or moved, one per
+# line. Usage: print_item_candidates enable|disable|delete|move|move-to [SESSION]
 # Without SESSION, print those of the current Byobu session. Outside Byobu,
 # print those of all sessions, because it may be typed later.
 print_item_candidates() {
-  local wanted=on session
+  local wanted=any session
   local -a sessions=("${@:2}")
   [[ "$1" == enable ]] && wanted=off
-  [[ "$1" == delete ]] && wanted=any
+  [[ "$1" == disable ]] && wanted=on
 
   if (( ${#sessions[@]} == 0 )); then
     session="$(current_byobu_session)"
@@ -746,12 +746,17 @@ print_candidates() {
       # This word is the value of the previous option
       (( index == current )) && break
       [[ "$pending" == session ]] && session="$word"
-      pending=''
+      # --move has two values
+      if [[ "$pending" == move ]]; then
+        pending=move-to
+      else
+        pending=''
+      fi
     elif (( index == current )); then
       continue
     else
       case "$word" in
-        --enable | --disable | --delete | --completion | --shell-title | \
+        --enable | --disable | --delete | --move | --completion | --shell-title | \
           --create | --add | --destroy)
           action="${word#--}"
           pending="$action"
@@ -797,7 +802,7 @@ print_candidates() {
       print_session_names
       return
       ;;
-    enable | disable | delete)
+    enable | disable | delete | move | move-to)
       # The session may also be typed after the item
       for (( index = current + 1; index < ${#words[@]} - 1; index++ )); do
         case "${words[index]}" in
@@ -811,17 +816,17 @@ print_candidates() {
 
   # The options that are still possible, also before a - is typed
   if [[ -z "$action" && -n "$session" ]]; then
-    printf '%s\n' --byobu --byobu-close --check --items --add --delete \
+    printf '%s\n' --byobu --byobu-close --check --items --add --move --delete \
       --enable --disable --config-path
   elif [[ -z "$action" ]]; then
     printf '%s\n' --session --byobu --byobu-close --list --create --destroy --check --items \
-      --add --delete --enable --disable --config-path --completion \
+      --add --move --delete --enable --disable --config-path --completion \
       --shell-title --help
   fi
 
   if [[ -z "$session" ]]; then
     case "$action" in
-      byobu | byobu-close | check | items | add | delete | enable | disable)
+      byobu | byobu-close | check | items | add | move | delete | enable | disable)
         printf '%s\n' --session
         ;;
     esac

@@ -680,7 +680,7 @@ expect 'complete: options' 0 '--byobu-close'
 expect_equal 'complete: no session names without an option' \
   "$(grep -x work <<<"$output")" ''
 for option in --byobu --byobu-close --check --items '--enable Off' '--add A,/' \
-  '--delete Off'; do
+  '--delete Off' '--move Off Home'; do
   # shellcheck disable=SC2086 # split into option and item
   set -- $option
   run --complete "$#" "$@" ''
@@ -725,6 +725,19 @@ run --complete 0 ''
 expect 'complete: --create' 0 '--create'
 expect 'complete: --add' 0 '--add'
 expect 'complete: --delete' 0 '--delete'
+expect 'complete: --move' 0 '--move'
+run --complete 2 -s work ''
+expect 'complete: --move after the session' 0 '--move'
+run --complete 1 --move '' -s work
+expect_equal 'complete: items to move' "$output" $'Home\nMy: dir\nOff'
+run --complete 2 --move Off '' -s work
+expect_equal 'complete: items to move in front of' "$output" \
+  $'Home\nMy: dir\nOff'
+run --complete 4 -s work --move Off ''
+expect_equal 'complete: the second item, after the session' "$output" \
+  $'Home\nMy: dir\nOff'
+run --complete 4 --move Off Home -s ''
+expect 'complete: sessions after --move' 0 $'\nwork'
 run --complete 1 --delete '' -s work
 expect_equal 'complete: items to delete' "$output" $'Home\nMy: dir\nOff'
 run --complete 3 --delete Off -s ''
