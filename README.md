@@ -7,6 +7,11 @@ Each session is a small file that lists tabs:
 `re-open-term.sh` opens them as GNOME Terminal tabs,
     or as windows of a [Byobu](https://www.byobu.org/) session.
 
+![List the items of a session, then open them as Byobu windows](demo/overview.gif)
+
+The demo uses Byobu.
+Without `--byobu`, the same items open as tabs of GNOME Terminal.
+
 ```console
 $ re-open-term.sh --items
   1  [on]   Home             /home/me
@@ -40,6 +45,9 @@ cp -n examples/default ~/.re-open-term/default
 ### Tab completion
 
 It completes options, session names, item titles and directories.
+
+![Complete an option, an item title and a session name with Tab](demo/completion.gif)
+
 For Bash, add this line to `~/.bashrc`:
 
 ```bash
@@ -76,6 +84,8 @@ Then open a new tab with `re-open-term.sh` to see the result.
 See [Tab titles in detail](#tab-titles-in-detail) for what the code does.
 
 ## Usage
+
+![Create a session, then add, move, disable and delete items](demo/edit.gif)
 
 | Command | What it does |
 |---|---|
@@ -218,6 +228,21 @@ tests/run.sh
 The tests use a temporary home directory and a separate tmux server,
     so they do not touch your sessions.
 Tests that need tmux or Zsh are skipped if it is not installed.
+
+## Demos
+
+The GIFs are recorded from the `.tape` files in `demo/`
+    with [VHS](https://github.com/charmbracelet/vhs) 2.
+To record them again after a change:
+
+```bash
+demo/record.sh            # all of them
+demo/record.sh overview   # or only one
+```
+
+This needs VHS, FFmpeg, Byobu, tmux and Git.
+It uses a temporary home directory, `/tmp/demo-NAME`,
+    and a separate tmux server, so it does not touch or show your sessions.
 
 ## License
 
