@@ -8,7 +8,7 @@ Type "re-open-term.sh --d"
 Sleep 500ms
 Tab
 Wait+Screen /--destroy/
-Sleep 1500ms
+Sleep 3s
 Type "i"
 Sleep 300ms
 Tab
@@ -16,7 +16,7 @@ Wait+Line /--disable/
 Sleep 800ms
 Tab
 Wait+Screen /Website/
-Sleep 1500ms
+Sleep 3s
 Type "W"
 Sleep 300ms
 Tab
@@ -34,4 +34,4 @@ Wait+Line /default/
 Sleep 1s
 Enter
 Wait+Line /^~ \$ *$/
-Sleep 2500ms
+Sleep 5s
