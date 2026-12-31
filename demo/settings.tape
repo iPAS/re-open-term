@@ -3,9 +3,9 @@
 
 Set Shell bash
 Set FontFamily "DejaVu Sans Mono"
-Set FontSize 18
+Set FontSize 22
 Set Width 1080
-Set Height 420
+Set Height 500
 Set Padding 16
 Set Theme "Catppuccin Mocha"
 Set TypingSpeed 60ms

@@ -81,7 +81,7 @@ destinations=(
 )
 commands=(
   ""
-  "git status --short --branch"
+  "git status -sb"
   "cat todo.txt"
 #  ""
 )
